@@ -12,6 +12,9 @@ export interface Proposal {
   generation_metadata: Record<string, unknown>
   created_by: string
   approved_by: string | null
+  outcome: 'pending' | 'won' | 'lost' | 'no_decision'
+  outcome_recorded_at: string | null
+  outcome_notes: string | null
   created_at: string
   updated_at: string
 }

@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -12,6 +14,11 @@ router = APIRouter()
 
 class StatusTransitionRequest(BaseModel):
     target: str = Field(..., min_length=1)
+
+
+class OutcomeRequest(BaseModel):
+    outcome: str = Field(..., min_length=1)
+    notes: Optional[str] = Field(default=None)
 
 
 @router.post("/{proposal_id}/status")
@@ -31,6 +38,30 @@ async def change_proposal_status(
     except Exception:
         raise HTTPException(status_code=404, detail="Proposal not found")
     return {"_id": proposal_id, "status": updated.status}
+
+
+@router.post("/{proposal_id}/outcome")
+async def record_proposal_outcome(
+    proposal_id: str,
+    body: OutcomeRequest,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
+    svc: ProposalService = Depends(get_service(ProposalService)),
+):
+    """Record the business outcome (won / lost / no_decision) of a proposal."""
+    try:
+        proposal = await svc.get_proposal(proposal_id)
+        ensure_tenant_access(proposal, ctx)
+        updated = await svc.set_outcome(proposal_id, body.outcome, body.notes, ctx.user.id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    return {
+        "_id": proposal_id,
+        "outcome": updated.outcome,
+        "outcome_recorded_at": updated.outcome_recorded_at,
+        "outcome_notes": updated.outcome_notes,
+    }
 
 
 @router.get("/{proposal_id}/versions")

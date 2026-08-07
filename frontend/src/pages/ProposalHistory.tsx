@@ -21,18 +21,33 @@ const STATUS_COLORS: Record<string, string> = {
 
 const STATUS_FILTERS = ['all', 'draft', 'review', 'approved', 'sent']
 
+const OUTCOME_COLORS: Record<string, string> = {
+  won: 'bg-green-100 text-green-800',
+  lost: 'bg-red-100 text-red-800',
+  no_decision: 'bg-gray-100 text-gray-800',
+  pending: 'bg-blue-100 text-blue-800',
+}
+
+const OUTCOME_FILTERS = ['all', 'won', 'lost', 'no_decision']
+
 export default function ProposalHistory() {
   const navigate = useNavigate()
   const [statusFilter, setStatusFilter] = useState('all')
+  const [outcomeFilter, setOutcomeFilter] = useState('all')
   const [search, setSearch] = useState('')
   const { data, isLoading } = useProposals(statusFilter !== 'all' ? statusFilter : undefined)
   const deleteProposal = useDeleteProposal()
 
   const proposals = data?.data?.items || []
-  const filtered = search
-    ? proposals.filter((p: { title: string }) =>
-        p.title.toLowerCase().includes(search.toLowerCase()))
-    : proposals
+  const filtered = proposals.filter((p: { title: string; outcome?: string }) => {
+    const matchesSearch = search
+      ? p.title.toLowerCase().includes(search.toLowerCase())
+      : true
+    const matchesOutcome = outcomeFilter !== 'all'
+      ? (p.outcome || 'pending') === outcomeFilter
+      : true
+    return matchesSearch && matchesOutcome
+  })
 
   return (
     <div className="space-y-6">
@@ -65,6 +80,18 @@ export default function ProposalHistory() {
             </Button>
           ))}
         </div>
+        <div className="flex gap-1">
+          {OUTCOME_FILTERS.map((o) => (
+            <Button
+              key={o}
+              variant={outcomeFilter === o ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setOutcomeFilter(o)}
+            >
+              {o === 'no_decision' ? 'No Decision' : o.charAt(0).toUpperCase() + o.slice(1)}
+            </Button>
+          ))}
+        </div>
       </div>
 
       {isLoading ? (
@@ -84,7 +111,7 @@ export default function ProposalHistory() {
       ) : (
         <div className="space-y-3">
           {filtered.map((proposal: {
-            _id: string; title: string; status: string; version: number; created_at: string
+            _id: string; title: string; status: string; version: number; created_at: string; outcome?: string
           }) => (
             <Card key={proposal._id} className="hover:shadow-md transition-shadow">
               <CardContent className="flex items-center justify-between p-4">
@@ -93,6 +120,9 @@ export default function ProposalHistory() {
                   <div className="flex items-center gap-3 mt-1 text-sm text-gray-500">
                     <Badge className={STATUS_COLORS[proposal.status] || ''}>
                       {proposal.status}
+                    </Badge>
+                    <Badge className={OUTCOME_COLORS[proposal.outcome || 'pending'] || ''}>
+                      {(proposal.outcome || 'pending').replace('_', ' ')}
                     </Badge>
                     <span>v{proposal.version}</span>
                     <span>{new Date(proposal.created_at).toLocaleDateString()}</span>

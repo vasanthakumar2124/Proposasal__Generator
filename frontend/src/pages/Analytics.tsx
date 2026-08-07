@@ -53,6 +53,7 @@ export default function AnalyticsPage() {
   const d = data?.data || data?.data?.data || {}
   const stats = d.stats || {}
   const proposalsByStatus = d.proposals_by_status || {}
+  const outcome = d.outcome || {}
   const recentProposals = d.recent_proposals || []
   const recentProjects = d.recent_projects || []
   const recentClients = d.recent_clients || []
@@ -69,7 +70,42 @@ export default function AnalyticsPage() {
         <StatCard title="Recent (30d)" value={stats.recent_proposals_30d ?? 0} icon={TrendingUp} description="Last 30 days" />
         <StatCard title="Clients" value={stats.total_clients ?? 0} icon={Users} description="All time" />
         <StatCard title="Projects" value={stats.total_projects ?? 0} icon={FolderOpen} description="All time" />
+        <StatCard title="Win Rate" value={`${Math.round((outcome.win_rate ?? 0) * 100)}%`} icon={TrendingUp} description={`${outcome.won ?? 0} won / ${(outcome.won ?? 0) + (outcome.lost ?? 0)} decided`} />
       </div>
+
+      <Card>
+        <CardHeader><CardTitle className="text-lg flex items-center gap-2"><TrendingUp className="h-5 w-5" /> Outcomes</CardTitle></CardHeader>
+        <CardContent>
+          {(outcome.by_client || []).length === 0 ? (
+            <p className="text-gray-400 text-sm">No outcomes recorded yet. Mark proposals as won or lost to see win rates.</p>
+          ) : (
+            <div className="grid gap-6 md:grid-cols-2">
+              <div>
+                <h4 className="text-sm font-medium text-muted-foreground mb-2">By Client</h4>
+                <div className="space-y-2">
+                  {(outcome.by_client || []).map((c: { client_id: string; name: string; won: number; lost: number; win_rate: number }) => (
+                    <div key={c.client_id} className="flex items-center justify-between text-sm">
+                      <span className="truncate">{c.name}</span>
+                      <span className="text-gray-500">{c.won}W / {c.lost}L &middot; {Math.round(c.win_rate * 100)}%</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h4 className="text-sm font-medium text-muted-foreground mb-2">By Industry</h4>
+                <div className="space-y-2">
+                  {(outcome.by_industry || []).map((i: { industry: string; won: number; lost: number; win_rate: number }) => (
+                    <div key={i.industry} className="flex items-center justify-between text-sm">
+                      <span className="truncate">{i.industry}</span>
+                      <span className="text-gray-500">{i.won}W / {i.lost}L &middot; {Math.round(i.win_rate * 100)}%</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>

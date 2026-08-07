@@ -36,6 +36,9 @@ class ProposalResponse(BaseModel):
     generation_metadata: dict
     created_by: str
     approved_by: Optional[str]
+    outcome: str = "pending"
+    outcome_recorded_at: Optional[datetime] = None
+    outcome_notes: Optional[str] = None
     created_at: datetime
     updated_at: datetime
     proposal_id: Optional[str] = None

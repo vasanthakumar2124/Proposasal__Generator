@@ -50,6 +50,8 @@ export const proposalLifecycleApi = {
     }),
   restoreVersion: (proposalId: string, versionId: string) =>
     v2Client.post<ProposalVersion>(`/proposals/${proposalId}/versions/${versionId}/restore`),
+  setOutcome: (proposalId: string, outcome: string, notes?: string) =>
+    v2Client.post<{ _id: string; outcome: string }>(`/proposals/${proposalId}/outcome`, { outcome, notes }),
 }
 
 export type RestoreResponse = ProposalVersion

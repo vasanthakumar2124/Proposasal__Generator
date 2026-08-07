@@ -7,6 +7,7 @@ from app.domain.events import (
     DomainEvent,
     EVENT_PROPOSAL_CREATED,
     EVENT_PROPOSAL_STATUS_CHANGED,
+    EVENT_PROPOSAL_OUTCOME_CHANGED,
 )
 from app.domain.exceptions import EntityNotFoundError
 from app.domain.interfaces import ProposalRepository
@@ -90,6 +91,28 @@ class ProposalService:
 
     async def list_proposals(self, org_id: str, skip: int = 0, limit: int = 100, status: Optional[str] = None) -> list[Proposal]:
         return await self.proposal_repo.get_by_organization(org_id, skip=skip, limit=limit, status=status)
+
+    async def set_outcome(self, proposal_id: str, outcome: str, notes: Optional[str], user_id: str) -> Proposal:
+        """Record a won/lost/no-decision outcome on a proposal."""
+        if outcome not in ("won", "lost", "no_decision"):
+            raise ValueError(f"Invalid outcome: {outcome}")
+        proposal = await self.get_proposal(proposal_id)
+        proposal.outcome = outcome
+        proposal.outcome_recorded_at = datetime.now(timezone.utc)
+        proposal.outcome_notes = notes
+        proposal.updated_at = datetime.now(timezone.utc)
+        updated = await self.proposal_repo.update(proposal)
+        await event_bus.publish(
+            DomainEvent(
+                event_type=EVENT_PROPOSAL_OUTCOME_CHANGED,
+                organization_id=proposal.organization_id,
+                user_id=user_id,
+                resource_type="proposal",
+                resource_id=proposal_id,
+                payload={"outcome": outcome, "notes": notes},
+            )
+        )
+        return updated
 
     async def update_section(self, proposal_id: str, section_name: str, content: dict) -> Proposal:
         proposal = await self.get_proposal(proposal_id)
