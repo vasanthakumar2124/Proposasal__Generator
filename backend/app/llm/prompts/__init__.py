@@ -7,6 +7,7 @@ from app.llm.prompts.compliance import COMPLIANCE_SYSTEM_PROMPT, COMPLIANCE_EXTR
 from app.llm.prompts.tech_stack import STACK_RATIONALE_SYSTEM_PROMPT, STACK_RATIONALE_TEMPLATE
 from app.llm.prompts.about_company import ABOUT_COMPANY_SYSTEM_PROMPT, ABOUT_COMPANY_TEMPLATE
 from app.llm.prompts.methodology import METHODOLOGY_SYSTEM_PROMPT, METHODOLOGY_TEMPLATE
+from app.llm.prompts.rfp import RFP_SYSTEM_PROMPT, RFP_EXTRACTION_TEMPLATE
 
 __all__ = [
     "REQUIREMENT_SYSTEM_PROMPT",
@@ -30,4 +31,6 @@ __all__ = [
     "ABOUT_COMPANY_TEMPLATE",
     "METHODOLOGY_SYSTEM_PROMPT",
     "METHODOLOGY_TEMPLATE",
+    "RFP_SYSTEM_PROMPT",
+    "RFP_EXTRACTION_TEMPLATE",
 ]

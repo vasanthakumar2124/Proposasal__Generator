@@ -1,5 +1,5 @@
 import { createApiClient } from './client'
-import type { Project, ProjectHub, ProjectHubUpdate } from '../types/project'
+import type { Project, ProjectHub, ProjectHubUpdate, RfpDocument } from '../types/project'
 
 const v2Client = createApiClient('/api/v2')
 
@@ -17,6 +17,20 @@ export const projectHubApi = {
     v2Client.post<{ _id: string; status: string }>(`/projects/${projectId}/generate`, data, {
       headers: { 'Idempotency-Key': idempotencyKey },
     }),
+}
+
+export const rfpApi = {
+  upload: (projectId: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return v2Client.post<RfpDocument>(`/projects/${projectId}/rfp`, form, {
+      headers: { 'Content-Type': undefined },
+    })
+  },
+  getLatest: (projectId: string) => v2Client.get<RfpDocument>(`/projects/${projectId}/rfp`),
+  list: (projectId: string) => v2Client.get<RfpDocument[]>(`/projects/${projectId}/rfps`),
+  delete: (projectId: string, rfpId: string) =>
+    v2Client.delete<{ deleted: boolean }>(`/projects/${projectId}/rfps/${rfpId}`),
 }
 
 export interface ProposalVersion {

@@ -71,3 +71,56 @@ export interface ProjectHubUpdate {
   notes?: string
   status?: string
 }
+
+export interface RfpRequirement {
+  id: string
+  category: string
+  description: string
+  mandatory: boolean
+}
+
+export interface RfpComplianceClause {
+  id: string
+  clause: string
+  source_section?: string
+}
+
+export interface RfpDeadline {
+  name: string
+  date?: string
+  mandatory?: boolean
+}
+
+export interface RfpExtraction {
+  title: string
+  client_name?: string
+  deadlines: RfpDeadline[]
+  key_requirements: RfpRequirement[]
+  compliance_clauses: RfpComplianceClause[]
+  submission_notes: string[]
+}
+
+export interface ComplianceRow {
+  requirement_id: string
+  category: string
+  description: string
+  mandatory: boolean
+  coverage: 'covered' | 'partial' | 'not_covered'
+  gap: string
+}
+
+export interface ComplianceMatrix {
+  rows: ComplianceRow[]
+  summary: { total: number; covered: number; partial: number; not_covered: number; coverage_pct: number }
+}
+
+export interface RfpDocument {
+  _id: string
+  project_id: string
+  filename: string
+  status: string
+  extraction: RfpExtraction
+  compliance_matrix: ComplianceMatrix
+  created_by?: string
+  created_at: string | null
+}

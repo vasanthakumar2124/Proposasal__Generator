@@ -7,8 +7,9 @@ import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { Badge } from '../components/ui/Badge'
-import { ArrowLeft, FileText, History, LayoutDashboard, Loader2, Save, Sparkles } from 'lucide-react'
+import { ArrowLeft, FileText, History, LayoutDashboard, Loader2, Save, Sparkles, ShieldCheck } from 'lucide-react'
 import type { ProjectHubUpdate } from '../types/project'
+import ComplianceMatrix from '../components/project/ComplianceMatrix'
 
 const DOMAINS = [
   { value: '', label: 'Auto-detect' },
@@ -49,6 +50,7 @@ export default function ProjectHub() {
   const [projectType, setProjectType] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
   const [featuresText, setFeaturesText] = useState('')
+  const [tab, setTab] = useState<'overview' | 'compliance'>('overview')
 
   const project = data?.data?.project
   const formKey = project?._id || ''
@@ -152,6 +154,27 @@ export default function ProjectHub() {
           ))}
         </div>
       ) : (
+        <>
+          <div className="flex gap-1 border-b">
+            <button
+              type="button"
+              onClick={() => setTab('overview')}
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === 'overview' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-gray-900'}`}
+            >
+              <LayoutDashboard className="h-4 w-4 inline mr-1.5" /> Overview
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('compliance')}
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === 'compliance' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-gray-900'}`}
+            >
+              <ShieldCheck className="h-4 w-4 inline mr-1.5" /> RFP &amp; Compliance
+            </button>
+          </div>
+
+          {tab === 'compliance' ? (
+            <ComplianceMatrix projectId={project._id} />
+          ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader>
@@ -325,6 +348,8 @@ export default function ProjectHub() {
             </Card>
           </div>
         </div>
+          )}
+        </>
       )}
     </div>
   )

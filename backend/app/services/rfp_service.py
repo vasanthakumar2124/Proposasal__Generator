@@ -1,0 +1,221 @@
+"""Step 3: RFP document service.
+
+Uploads an RFP file against a project, extracts structured requirements via
+the RFP extraction agent, builds a compliance matrix (deterministic mapping of
+each extracted requirement to our delivery capabilities), and persists the
+result in the ``rfps`` collection.
+"""
+
+import logging
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+from bson import ObjectId
+from fastapi import UploadFile
+
+from app.agents.rfp_extraction_agent import rfp_extraction_agent
+from app.infrastructure.database.mongodb import get_database
+from app.rag.loader import load_docx, load_pdf, load_text_file
+from app.services.upload_service import upload_service
+
+logger = logging.getLogger("proposalcraft.rfp")
+
+MAX_RFP_CHARS = 100_000
+
+# Deterministic capability catalog: category -> keywords that indicate the
+# agency can deliver that requirement out of the box. Requirements without a
+# keyword match are marked "not_covered" so the matrix surfaces real gaps.
+CAPABILITY_KEYWORDS: dict[str, list[str]] = {
+    "functional": [
+        "portal", "dashboard", "api", "workflow", "module", "integration",
+        "import", "export", "report", "notification", "mobile", "web",
+        "automation", "crud", "role", "permission", "search", "billing",
+        "payments", "crm", "erp", "warehouse", "inventory", "ecommerce",
+    ],
+    "security": [
+        "encryption", "rbac", "auth", "sso", "2fa", "audit", "hipaa",
+        "gdpr", "pci", "soc2", "iso 27001", "token", "firewall", "vpn",
+        "penetration", "vulnerability", "access control",
+    ],
+    "performance": [
+        "uptime", "sla", "latency", "scale", "concurrency", "load",
+        "high availability", "disaster recovery", "backup", "caching",
+    ],
+    "integration": [
+        "api", "rest", "webhook", "sftp", "ldap", "saml", "crm", "erp",
+        "payment gateway", "stripe", "sql", "data migration", "legacy",
+    ],
+    "compliance": [
+        "hipaa", "gdpr", "pci", "soc2", "ferpa", "coppa", "iso", "sox",
+        "audit", "retention", "breach", "data protection", "privacy",
+    ],
+    "support": [
+        "support", "maintenance", "sla", "training", "documentation",
+        "24/7", "helpdesk", "warranty",
+    ],
+    "deliverable": [
+        "deliverable", "milestone", "report", "handover", "demo", "deploy",
+        "go-live", "documentation", "source code",
+    ],
+}
+
+COVERED_KEYWORDS = {
+    "functional": [
+        "portal", "dashboard", "api", "workflow", "module", "integration",
+        "import", "export", "report", "notification", "automation", "crud",
+        "role", "permission", "search", "billing", "payments", "crm", "erp",
+    ],
+    "security": ["encryption", "rbac", "auth", "sso", "audit", "hipaa", "gdpr", "pci", "soc2", "token"],
+    "performance": ["uptime", "sla", "latency", "scale", "backup", "caching", "high availability"],
+    "integration": ["api", "rest", "webhook", "crm", "erp", "sql", "data migration", "stripe"],
+    "compliance": ["hipaa", "gdpr", "pci", "soc2", "ferpa", "iso", "audit", "data protection"],
+    "support": ["support", "maintenance", "training", "documentation", "sla"],
+    "deliverable": ["deliverable", "milestone", "deploy", "go-live", "documentation", "demo"],
+}
+
+
+def build_compliance_matrix(extraction: dict) -> dict:
+    """Map each extracted requirement to a coverage status.
+
+    covered      -> the agency demonstrably delivers this capability
+    partial      -> the capability is achievable with configuration/build
+    not_covered  -> no matching capability; surfaces as a real gap
+    """
+    requirements = extraction.get("key_requirements") or []
+    rows = []
+    for req in requirements:
+        category = str(req.get("category") or "functional").lower()
+        description = str(req.get("description") or "").lower()
+        covered_keywords = COVERED_KEYWORDS.get(category, COVERED_KEYWORDS["functional"])
+        capability_keywords = CAPABILITY_KEYWORDS.get(category, CAPABILITY_KEYWORDS["functional"])
+
+        if any(k in description for k in covered_keywords):
+            coverage = "covered"
+            gap = ""
+        elif any(k in description for k in capability_keywords):
+            coverage = "partial"
+            gap = "Delivery capability exists; confirm scope details in proposal"
+        else:
+            coverage = "not_covered"
+            gap = "No matching capability in delivery catalog — address in proposal or flag to sales"
+
+        rows.append({
+            "requirement_id": req.get("id") or f"REQ-{len(rows) + 1}",
+            "category": category,
+            "description": req.get("description") or "",
+            "mandatory": bool(req.get("mandatory", True)),
+            "coverage": coverage,
+            "gap": gap,
+        })
+
+    covered = sum(1 for r in rows if r["coverage"] == "covered")
+    partial = sum(1 for r in rows if r["coverage"] == "partial")
+    not_covered = sum(1 for r in rows if r["coverage"] == "not_covered")
+
+    return {
+        "rows": rows,
+        "summary": {
+            "total": len(rows),
+            "covered": covered,
+            "partial": partial,
+            "not_covered": not_covered,
+            "coverage_pct": round(covered / len(rows), 3) if rows else 0.0,
+        },
+    }
+
+
+def extract_text_from_file(path: Path, ext: str) -> str:
+    if ext == ".pdf":
+        docs = load_pdf(str(path))
+    elif ext == ".docx":
+        docs = load_docx(str(path))
+    else:
+        docs = load_text_file(str(path))
+    parts = []
+    for d in docs:
+        if hasattr(d, "page_content"):
+            parts.append(d.page_content or "")
+        elif isinstance(d, dict):
+            parts.append(d.get("page_content", "") or "")
+    return "\n\n".join(parts)
+
+
+class RfpService:
+    async def _collection(self):
+        db = await get_database()
+        return db.rfps
+
+    async def create_rfp(
+        self,
+        org_id: str,
+        project_id: str,
+        upload: UploadFile,
+        user_id: str,
+    ) -> dict:
+        path, ext = await upload_service.save(upload, org_id)
+        try:
+            text = extract_text_from_file(path, ext)
+        except Exception as e:
+            logger.error("RFP text extraction failed: %s", e, exc_info=True)
+            raise ValueError(f"Could not extract text from file: {e}")
+
+        text = text[:MAX_RFP_CHARS]
+        if not text.strip():
+            raise ValueError("No extractable text found in RFP file")
+
+        fallback_title = (upload.filename or "Untitled RFP").rsplit(".", 1)[0]
+        extraction = rfp_extraction_agent.extract(text, fallback_title=fallback_title)
+        matrix = build_compliance_matrix(extraction)
+
+        doc = {
+            "_id": ObjectId(),
+            "organization_id": org_id,
+            "project_id": project_id,
+            "filename": upload.filename or "",
+            "content": text,
+            "extraction": extraction,
+            "compliance_matrix": matrix,
+            "status": "extracted",
+            "created_by": user_id,
+            "created_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc),
+        }
+        await (await self._collection()).insert_one(doc)
+        doc["_id"] = str(doc["_id"])
+        logger.info("RFP stored: %s (project=%s)", doc["_id"], project_id)
+        return doc
+
+    def _public(self, doc: dict) -> dict:
+        return {
+            "_id": str(doc["_id"]),
+            "project_id": doc.get("project_id"),
+            "filename": doc.get("filename", ""),
+            "status": doc.get("status", "extracted"),
+            "extraction": doc.get("extraction", {}),
+            "compliance_matrix": doc.get("compliance_matrix", {}),
+            "created_by": doc.get("created_by"),
+            "created_at": doc.get("created_at").isoformat() if doc.get("created_at") else None,
+        }
+
+    async def get_latest(self, org_id: str, project_id: str) -> Optional[dict]:
+        doc = await (await self._collection()).find_one(
+            {"organization_id": org_id, "project_id": project_id},
+            sort=[("created_at", -1)],
+        )
+        return self._public(doc) if doc else None
+
+    async def list_rfps(self, org_id: str, project_id: str) -> list[dict]:
+        cursor = (await self._collection()).find(
+            {"organization_id": org_id, "project_id": project_id}
+        ).sort("created_at", -1)
+        return [self._public(doc) async for doc in cursor]
+
+    async def delete_rfp(self, org_id: str, project_id: str, rfp_id: str) -> bool:
+        result = await (await self._collection()).delete_one(
+            {"_id": ObjectId(rfp_id), "organization_id": org_id, "project_id": project_id}
+        )
+        return result.deleted_count > 0
+
+
+rfp_service = RfpService()
