@@ -20,6 +20,7 @@ QDRANT_COLLECTIONS = {
     "best_practices": "Development and project management best practices",
     "automation_patterns": "Automation and integration patterns",
     "compliance_standards": "Regulatory and compliance standards per industry",
+    "past_proposals": "Org proposals auto-ingested after finalization (won/lost tracked)",
 }
 
 
@@ -142,6 +143,22 @@ class QdrantService:
         client = self._get_client()
         client.delete(collection_name=collection_name, points_selector=[point_id])
         return True
+
+    def set_payload(
+        self,
+        collection_name: str,
+        payload: dict,
+        point_ids: list[str],
+        org_id: Optional[str] = None,
+    ) -> None:
+        """Update the payload of existing points without re-embedding."""
+        collection_name = scoped_collection_name(collection_name, org_id)
+        client = self._get_client()
+        client.set_payload(
+            collection_name=collection_name,
+            payload=payload,
+            points=point_ids,
+        )
 
     def get_collections(self, org_id: Optional[str] = None) -> list[CollectionInfo]:
         client = self._get_client()

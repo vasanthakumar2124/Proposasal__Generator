@@ -7,8 +7,9 @@ from app.config.settings import settings
 class TestQdrantServiceMocked:
     def test_collections_defined(self):
         from app.rag.service import QDRANT_COLLECTIONS
-        assert len(QDRANT_COLLECTIONS) == 8
+        assert len(QDRANT_COLLECTIONS) == 9
         assert "industry_knowledge" in QDRANT_COLLECTIONS
+        assert "past_proposals" in QDRANT_COLLECTIONS
 
     def test_insert_and_search_mocked(self, monkeypatch):
         monkeypatch.setattr(settings, "QDRANT_URL", "")

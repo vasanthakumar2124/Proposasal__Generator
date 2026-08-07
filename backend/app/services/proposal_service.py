@@ -15,6 +15,7 @@ from app.infrastructure.database.mongo_repositories.proposal_repo import MongoPr
 from app.infrastructure.log.audit import create_audit_log
 from app.infrastructure.events.bus import event_bus
 from app.lifecycle.machine import transition
+from app.services.kb_sync_service import kb_sync_service
 from app.services.proposal_version_service import ProposalVersionService
 
 
@@ -83,6 +84,16 @@ class ProposalService:
                 payload={"from": current, "to": target},
             )
         )
+        if target in ("approved", "sent"):
+            await kb_sync_service.sync_finalized(
+                proposal.organization_id,
+                proposal_id,
+                proposal.title,
+                proposal.sections,
+                outcome=proposal.outcome or "pending",
+                client_id=proposal.client_id,
+                user_id=user_id,
+            )
         return updated
 
     async def delete_proposal(self, proposal_id: str) -> None:
@@ -112,6 +123,7 @@ class ProposalService:
                 payload={"outcome": outcome, "notes": notes},
             )
         )
+        await kb_sync_service.update_outcome(proposal.organization_id, proposal_id, outcome)
         return updated
 
     async def update_section(self, proposal_id: str, section_name: str, content: dict) -> Proposal:

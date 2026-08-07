@@ -233,6 +233,20 @@ class GeneratedProposalService:
             )
         except Exception as e:
             logger.warning("Version snapshot failed for %s: %s", doc_id, e)
+        if not error:
+            try:
+                from app.services.kb_sync_service import kb_sync_service
+
+                await kb_sync_service.sync_finalized(
+                    org_id,
+                    doc_id,
+                    title,
+                    proposal_content if isinstance(proposal_content, dict) else {"content": str(proposal_content)},
+                    outcome="pending",
+                    user_id=user_id,
+                )
+            except Exception as e:
+                logger.warning("KB sync failed for %s: %s", doc_id, e)
         return {**doc, "_id": doc_id}
     async def list_proposals(self, org_id: str) -> list[dict]:
         cursor = (await self._collection()).find(
