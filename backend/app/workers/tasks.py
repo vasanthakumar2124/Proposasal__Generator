@@ -15,10 +15,11 @@ def generate_proposal_task(
     user_id: str,
     domain: str | None = None,
     project_type: str | None = None,
+    client_id: str | None = None,
 ) -> dict:
     logger.info("Task started: proposal %s (user %s)", doc_id, user_id)
     try:
-        return run_async(_generate(doc_id, client_input, org_id, user_id, domain, project_type))
+        return run_async(_generate(doc_id, client_input, org_id, user_id, domain, project_type, client_id))
     except Exception as e:
         logger.error("Task failed for proposal %s: %s", doc_id, e, exc_info=True)
         raise self.retry(exc=e, countdown=30) from e
@@ -31,6 +32,7 @@ async def _generate(
     user_id: str,
     domain: str | None,
     project_type: str | None,
+    client_id: str | None = None,
 ) -> dict:
     from app.infrastructure.database.mongodb import connect_to_mongodb, ensure_indexes
     from app.services.generated_proposal_service import GeneratedProposalService
@@ -45,4 +47,5 @@ async def _generate(
         user_id=user_id,
         domain=domain,
         project_type=project_type,
+        client_id=client_id,
     )

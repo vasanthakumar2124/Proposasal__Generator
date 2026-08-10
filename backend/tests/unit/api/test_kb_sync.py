@@ -232,3 +232,63 @@ class TestKbSyncServiceUnit:
         doc = kb_doc(client, auth["org_id"], "000000000000000000000000")
         assert doc is not None
         assert doc["asset_type"] == "past_proposal"
+
+    def test_compile_leak_block_markers_excludes_current_client(self, client, auth):
+        from app.services.kb_sync_service import kb_sync_service
+
+        client.portal.call(
+            lambda: kb_sync_service.sync_finalized(
+                auth["org_id"],
+                "aaaaaaaaaaaaaaaaaaaaaaaa",
+                "Helios Pharma Portal Win",
+                {"Overview": {"content": "Helios rollout"}},
+                outcome="won",
+                client_id="client-helio",
+            )
+        )
+        client.portal.call(
+            lambda: kb_sync_service.sync_finalized(
+                auth["org_id"],
+                "bbbbbbbbbbbbbbbbbbbbbbbb",
+                "Acme Tug Portal Win",
+                {"Overview": {"content": "Acme scheduling"}},
+                outcome="won",
+                client_id="client-acme",
+            )
+        )
+        client.portal.call(
+            lambda: kb_sync_service.sync_finalized(
+                auth["org_id"],
+                "cccccccccccccccccccccccc",
+                "Acme Warehouse",
+                {"Overview": {"content": "Acme warehouse build"}},
+                outcome="pending",
+                client_id=None,
+            )
+        )
+
+        markers = client.portal.call(
+            lambda: kb_sync_service.compile_leak_block_markers(auth["org_id"], "client-acme")
+        )
+        assert "Helios Pharma Portal Win" in markers
+        assert "Acme Tug Portal Win" not in markers
+        assert "Acme Warehouse" not in markers
+
+    def test_compile_leak_block_markers_no_client_returns_others_only(self, client, auth):
+        from app.services.kb_sync_service import kb_sync_service
+
+        client.portal.call(
+            lambda: kb_sync_service.sync_finalized(
+                auth["org_id"],
+                "aaaaaaaaaaaaaaaaaaaaaaaa",
+                "Helios Pharma Portal Win",
+                {"Overview": {"content": "Helios rollout"}},
+                outcome="won",
+                client_id="client-helio",
+            )
+        )
+
+        markers = client.portal.call(
+            lambda: kb_sync_service.compile_leak_block_markers(auth["org_id"])
+        )
+        assert markers == ["Helios Pharma Portal Win"]

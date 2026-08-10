@@ -308,12 +308,14 @@ def rag_node(state: ProposalState) -> ProposalState:
     description = reqs.get("description", "")
     project_type = reqs.get("project_type", "web_app")
     org_id = state.get("organization_id")
+    client_id = state.get("client_id")
 
     try:
         from app.rag import qdrant_service
         qdrant_service.initialize()
         rag_chunks = []
         case_study_chunks = []
+        past_win_chunks = []
         query = f"{domain} {project_type} {description}"
         if len(query.strip()) > 10:
             for coll in ["industry_knowledge", "best_practices", "technology_knowledge", "pricing_data", "case_studies"]:
@@ -332,8 +334,35 @@ def rag_node(state: ProposalState) -> ProposalState:
                             case_study_chunks.append(r.content)
                 except Exception:
                     continue
+            # Past-wins grounding: the org's own won proposals, scoped to the
+            # current client. Payload filter keeps other clients' material out
+            # of context entirely (first line of the cross-client leak defense).
+            if org_id and client_id:
+                try:
+                    from qdrant_client.models import Filter, FieldCondition, MatchValue
+
+                    won_filter = Filter(must=[
+                        FieldCondition(key="asset_type", match=MatchValue(value="past_proposal")),
+                        FieldCondition(key="outcome", match=MatchValue(value="won")),
+                        FieldCondition(key="client_id", match=MatchValue(value=client_id)),
+                    ])
+                    for r in qdrant_service.search(
+                        query,
+                        collection_name="past_proposals",
+                        top_k=3,
+                        score_threshold=0.0,
+                        payload_filter=won_filter,
+                        org_id=org_id,
+                    ):
+                        past_win_chunks.append(r.content)
+                except Exception:
+                    pass
+            # Past wins get retrieval priority: prepended so they anchor the
+            # RAG context before generic knowledge.
+            rag_chunks = past_win_chunks + rag_chunks
         state["rag_chunks"] = rag_chunks[:12]
         state["case_study_chunks"] = case_study_chunks[:3]
+        state["past_proposal_chunks"] = past_win_chunks
     except Exception as e:
         logger.warning("Qdrant search failed, using empty RAG: %s", e)
         state["rag_chunks"] = []
@@ -379,7 +408,8 @@ def rubric_node(state: ProposalState) -> ProposalState:
     document = state.get("final_proposal") or state.get("proposal_draft") or {}
 
     business_context = state.get("business_context") or {}
-    result = check_proposal(document, business_context)
+    leak_markers = state.get("leak_block_markers") or []
+    result = check_proposal(document, business_context, leak_markers=leak_markers or None)
 
     issues: list[str] = []
     if result.missing_sections:
@@ -394,6 +424,8 @@ def rubric_node(state: ProposalState) -> ProposalState:
         issues.append(f"Sections too sparse: {result.density_issues}")
     if result.genericness_issues:
         issues.append(f"Generic phrasing: {result.genericness_issues}")
+    if result.leak_issues:
+        issues.append(f"Other-client content leaked: {result.leak_issues}")
 
     state["rubric_result"] = {
         "passed": result.passed,
@@ -403,6 +435,7 @@ def rubric_node(state: ProposalState) -> ProposalState:
         "word_count_issues": result.word_count_issues,
         "density_issues": result.density_issues,
         "genericness_issues": result.genericness_issues,
+        "leak_issues": result.leak_issues,
         "issues": issues,
     }
     state["rubric_issues"] = issues

@@ -91,6 +91,7 @@ class KbSyncService:
                         "asset_type": "past_proposal",
                         "proposal_id": proposal_id,
                         "organization_id": org_id,
+                        "client_id": client_id,
                         "title": title or "Untitled Proposal",
                         "outcome": outcome,
                         "source": "auto_ingest",
@@ -157,6 +158,28 @@ class KbSyncService:
         except Exception as e:
             logger.error("KB outcome update failed for %s: %s", proposal_id, e, exc_info=True)
             return {"updated": 0, "error": str(e)}
+
+    async def compile_leak_block_markers(self, org_id: str, client_id: Optional[str] = None) -> list[str]:
+        """Compile identifiers of OTHER clients' past proposals in the org KB
+        so the rubric can flag cross-client content leaks. A proposal for
+        client X must never repeat the distinctive title of a past proposal
+        belonging to client Y in the same org."""
+        try:
+            kb = await self._kb_documents()
+            excluded = [None, client_id] if client_id else [None]
+            query: dict = {
+                "organization_id": org_id,
+                "client_id": {"$nin": excluded},
+            }
+            markers = []
+            async for doc in kb.find(query, {"title": 1}):
+                title = (doc.get("title") or "").strip()
+                if title:
+                    markers.append(title)
+            return markers
+        except Exception as e:
+            logger.error("Leak marker compile failed for org %s: %s", org_id, e, exc_info=True)
+            return []
 
 
 kb_sync_service = KbSyncService()

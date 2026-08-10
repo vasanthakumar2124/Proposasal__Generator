@@ -31,6 +31,7 @@ class GeneratedProposalService:
         project_type: str | None = None,
         idempotency_key: str | None = None,
         project_id: str | None = None,
+        client_id: str | None = None,
     ) -> dict:
         """Insert a status=processing placeholder and return immediately so the
         caller (API) can hand the workflow off to a background task. The doc is
@@ -88,6 +89,7 @@ class GeneratedProposalService:
             "idempotency_key": idempotency_key,
             "request_hash": request_hash,
             "project_id": project_id,
+            "client_id": client_id,
             "created_at": datetime.now(timezone.utc),
             "updated_at": datetime.now(timezone.utc),
         }
@@ -105,15 +107,28 @@ class GeneratedProposalService:
         user_id: str,
         domain: str | None = None,
         project_type: str | None = None,
+        client_id: str | None = None,
     ) -> dict:
         from app.graph.workflow import proposal_workflow
 
         set_usage_context(org_id, user_id)
         set_usage_loop(asyncio.get_running_loop())
 
+        leak_block_markers: list[str] = []
+        if client_id:
+            try:
+                from app.services.kb_sync_service import kb_sync_service
+
+                leak_block_markers = await kb_sync_service.compile_leak_block_markers(
+                    org_id, client_id
+                )
+            except Exception as e:
+                logger.warning("Leak marker compile failed: %s", e)
+
         initial_state = {
             "raw_client_input": client_input,
             "organization_id": org_id,
+            "client_id": client_id,
             "domain": domain,
             "project_type": project_type,
             "requirements": None,
@@ -122,6 +137,7 @@ class GeneratedProposalService:
             "proposal_draft": None,
             "review": None,
             "final_proposal": None,
+            "leak_block_markers": leak_block_markers,
             "error": None,
         }
 
@@ -144,7 +160,11 @@ class GeneratedProposalService:
             try:
                 from app.agents.rubric_checker import check_proposal
 
-                rubric_result = check_proposal(proposal_content, business_context)
+                rubric_result = check_proposal(
+                    proposal_content,
+                    business_context,
+                    leak_markers=leak_block_markers or None,
+                )
                 rubric_check = {
                     "passed": rubric_result.passed,
                     "missing_sections": rubric_result.missing_sections,
@@ -153,6 +173,7 @@ class GeneratedProposalService:
                     "word_count_issues": rubric_result.word_count_issues,
                     "density_issues": rubric_result.density_issues,
                     "genericness_issues": rubric_result.genericness_issues,
+                    "leak_issues": rubric_result.leak_issues,
                     "issues": (
                         rubric_result.missing_sections
                         + rubric_result.placeholder_sections
@@ -160,6 +181,7 @@ class GeneratedProposalService:
                         + rubric_result.word_count_issues
                         + rubric_result.density_issues
                         + rubric_result.genericness_issues
+                        + rubric_result.leak_issues
                     ),
                 }
                 logger.info("Rubric check result (post-graph fallback): %s", rubric_result)
@@ -243,6 +265,7 @@ class GeneratedProposalService:
                     title,
                     proposal_content if isinstance(proposal_content, dict) else {"content": str(proposal_content)},
                     outcome="pending",
+                    client_id=client_id,
                     user_id=user_id,
                 )
             except Exception as e:

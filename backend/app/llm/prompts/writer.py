@@ -13,7 +13,11 @@ named requirement, module, technology, or figure from the provided data.
 
 A sentence that could be copy-pasted into an unrelated project without any change is a defect.
 Rewrite it to reference a named module, a named technology, a named figure (cost, duration,
-team role), or a named risk from the provided data."""
+team role), or a named risk from the provided data.
+
+Never copy content verbatim from past proposals or knowledge-base chunks that describe a DIFFERENT
+client's engagement. Generalize any reused ideas into this client's own context: rewrite
+client-specific names, figures, and details so they belong to this proposal only."""
 
 # Proposal sections are generated in 2-3 batched LLM calls instead of one giant
 # call, so each section gets a larger effective token budget and the model is

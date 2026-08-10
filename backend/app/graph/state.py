@@ -4,6 +4,7 @@ from typing import TypedDict, Optional, Any
 class ProposalState(TypedDict):
     raw_client_input: str
     organization_id: Optional[str]
+    client_id: Optional[str]
     requirements: Optional[dict]
     rag_context: Optional[dict]
     business_context: Optional[dict]
@@ -13,4 +14,5 @@ class ProposalState(TypedDict):
     rubric_result: Optional[dict]
     rubric_issues: Optional[list]
     rubric_retries: Optional[int]
+    leak_block_markers: Optional[list]
     error: Optional[str]

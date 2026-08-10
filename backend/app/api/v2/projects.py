@@ -142,6 +142,7 @@ async def generate_for_project(
         user_id=ctx.user.id,
         idempotency_key=idempotency_key,
         project_id=project_id,
+        client_id=getattr(project, "client_id", None),
     )
     try:
         generate_proposal_task.delay(
@@ -151,6 +152,7 @@ async def generate_for_project(
             ctx.user.id,
             body.domain,
             body.project_type,
+            getattr(project, "client_id", None),
         )
         logger.info("Proposal %s for project %s enqueued to celery", doc["_id"], project_id)
     except Exception as e:

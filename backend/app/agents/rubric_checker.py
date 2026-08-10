@@ -69,6 +69,7 @@ class RubricCheckResult:
         self.word_count_issues: list[str] = []
         self.density_issues: list[str] = []
         self.genericness_issues: list[str] = []
+        self.leak_issues: list[str] = []
         self.passed: bool = True
 
     def fail(self) -> bool:
@@ -93,6 +94,8 @@ class RubricCheckResult:
             issues.append(f"density_issues={self.density_issues}")
         if self.genericness_issues:
             issues.append(f"generic_issues={self.genericness_issues}")
+        if self.leak_issues:
+            issues.append(f"leak_issues={self.leak_issues}")
         return f"RubricCheckResult(passed={self.passed}, {'; '.join(issues)})" if issues else f"RubricCheckResult(passed={self.passed})"
 
 
@@ -217,7 +220,42 @@ def check_generic_phrases(document: dict, max_hits: int = 1) -> list[str]:
     return flagged
 
 
-def check_proposal(document: dict, engine_context: dict | None = None) -> RubricCheckResult:
+# Markers shorter than this are ignored to avoid flagging common words.
+MIN_LEAK_MARKER_LEN = 8
+
+
+def check_client_leak(document: dict, leak_markers: list[str]) -> list[str]:
+    """Cross-client leak block: flag any section whose text contains an
+    identifier (e.g. a past proposal title) that belongs to a different
+    client. These markers are compiled from the org KB before generation;
+    their presence in the output means another client's content was copied
+    verbatim instead of generalized."""
+    sections = document.get("sections", document)
+    markers = [
+        m.strip()
+        for m in (leak_markers or [])
+        if m and len(str(m).strip()) >= MIN_LEAK_MARKER_LEN
+    ]
+    if not markers:
+        return []
+    flagged = []
+    for sec_name, sec_data in sections.items():
+        if sec_name in ("cover_page", "table_of_contents"):
+            continue
+        text = _section_to_text(sec_data).lower()
+        for marker in markers:
+            if marker.lower() in text:
+                flagged.append(
+                    f"{sec_name}: contains other-client marker '{marker}'"
+                )
+    return flagged
+
+
+def check_proposal(
+    document: dict,
+    engine_context: dict | None = None,
+    leak_markers: list[str] | None = None,
+) -> RubricCheckResult:
     result = RubricCheckResult()
 
     missing = required_sections_present(document)
@@ -250,6 +288,12 @@ def check_proposal(document: dict, engine_context: dict | None = None) -> Rubric
     if generic_issues:
         result.genericness_issues = generic_issues
         result.fail()
+
+    if leak_markers:
+        leak_issues = check_client_leak(document, leak_markers)
+        if leak_issues:
+            result.leak_issues = leak_issues
+            result.fail()
 
     return result
 
