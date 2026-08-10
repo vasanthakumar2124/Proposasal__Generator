@@ -3,9 +3,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.domain.exceptions import InvalidStateTransitionError
+from app.domain.exceptions import EntityNotFoundError, InvalidStateTransitionError
 from app.infrastructure.di.container import get_service
 from app.middleware.tenant_context import TenantContext, ensure_tenant_access, get_tenant_context
+from app.services.proposal_collab_service import ProposalCollabService
 from app.services.proposal_service import ProposalService
 from app.services.proposal_version_service import ProposalVersionService
 
@@ -19,6 +20,15 @@ class StatusTransitionRequest(BaseModel):
 class OutcomeRequest(BaseModel):
     outcome: str = Field(..., min_length=1)
     notes: Optional[str] = Field(default=None)
+
+
+class CommentCreateRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+    section: Optional[str] = Field(default=None)
+
+
+class ShareCreateRequest(BaseModel):
+    expires_in_days: int = Field(default=7, ge=1, le=30)
 
 
 @router.post("/{proposal_id}/status")
@@ -130,3 +140,107 @@ async def count_proposal_versions(
     except Exception as e:
         raise HTTPException(status_code=404, detail=str(e))
     return {"proposal_id": proposal_id, "count": len(versions)}
+
+
+# ---- Collaboration: review comments -----------------------------------
+
+
+@router.post("/{proposal_id}/comments")
+async def add_proposal_comment(
+    proposal_id: str,
+    body: CommentCreateRequest,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
+    collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
+):
+    try:
+        comment = await collab.add_comment(
+            ctx.organization_id, proposal_id, ctx.user.id, body.text, body.section
+        )
+    except EntityNotFoundError:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    except Exception:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    return comment
+
+
+@router.get("/{proposal_id}/comments")
+async def list_proposal_comments(
+    proposal_id: str,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:read")),
+    collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
+):
+    try:
+        comments = await collab.list_comments(ctx.organization_id, proposal_id)
+    except EntityNotFoundError:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    except Exception:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    return {"proposal_id": proposal_id, "comments": comments}
+
+
+@router.post("/{proposal_id}/comments/{comment_id}/resolve")
+async def resolve_proposal_comment(
+    proposal_id: str,
+    comment_id: str,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
+    collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
+):
+    try:
+        comment = await collab.resolve_comment(ctx.organization_id, proposal_id, comment_id)
+    except EntityNotFoundError:
+        raise HTTPException(status_code=404, detail="Comment not found")
+    except Exception:
+        raise HTTPException(status_code=404, detail="Comment not found")
+    return comment
+
+
+# ---- Collaboration: share links ----------------------------------------
+
+
+@router.post("/{proposal_id}/shares")
+async def create_proposal_share(
+    proposal_id: str,
+    body: ShareCreateRequest,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
+    collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
+):
+    try:
+        share = await collab.create_share(
+            ctx.organization_id, proposal_id, ctx.user.id, body.expires_in_days
+        )
+    except EntityNotFoundError:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    except Exception:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    return share
+
+
+@router.get("/{proposal_id}/shares")
+async def list_proposal_shares(
+    proposal_id: str,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:read")),
+    collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
+):
+    try:
+        shares = await collab.list_shares(ctx.organization_id, proposal_id)
+    except EntityNotFoundError:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    except Exception:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    return {"proposal_id": proposal_id, "shares": shares}
+
+
+@router.delete("/{proposal_id}/shares/{share_id}")
+async def revoke_proposal_share(
+    proposal_id: str,
+    share_id: str,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
+    collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
+):
+    try:
+        share = await collab.revoke_share(ctx.organization_id, proposal_id, share_id)
+    except EntityNotFoundError:
+        raise HTTPException(status_code=404, detail="Share not found")
+    except Exception:
+        raise HTTPException(status_code=404, detail="Share not found")
+    return share

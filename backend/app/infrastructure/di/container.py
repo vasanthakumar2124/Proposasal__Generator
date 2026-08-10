@@ -6,6 +6,7 @@ from app.services.generated_proposal_service import GeneratedProposalService
 from app.services.member_service import MemberService
 from app.services.organization_service import OrganizationService
 from app.services.project_service import ProjectService
+from app.services.proposal_collab_service import ProposalCollabService
 from app.services.proposal_service import ProposalService
 from app.services.proposal_version_service import ProposalVersionService
 from app.services.user_service import UserService
@@ -18,6 +19,7 @@ ServiceType = (
     | MemberService
     | OrganizationService
     | ProjectService
+    | ProposalCollabService
     | ProposalService
     | ProposalVersionService
     | UserService
@@ -53,6 +55,7 @@ container.register(GeneratedProposalService, lambda: GeneratedProposalService())
 container.register(MemberService, lambda: MemberService())
 container.register(OrganizationService, lambda: OrganizationService())
 container.register(ProjectService, lambda: ProjectService())
+container.register(ProposalCollabService, lambda: ProposalCollabService())
 container.register(ProposalService, lambda: ProposalService())
 container.register(ProposalVersionService, lambda: ProposalVersionService())
 container.register(UserService, lambda: UserService())
