@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -8,15 +9,22 @@ from app.config.settings import settings
 
 logger = logging.getLogger("proposalcraft.cache.redis")
 
+REDIS_RETRY_BACKOFF_SECONDS = 60
+
 
 class RedisCache:
     def __init__(self):
         self._client = None
         self._memory: dict[str, tuple[Any, datetime]] = {}
         self._enabled = True
+        self._disabled_until = 0.0
 
     def _get_client(self):
-        if self._client is None and settings.REDIS_URL:
+        if (
+            self._client is None
+            and settings.REDIS_URL
+            and time.time() >= self._disabled_until
+        ):
             try:
                 import redis as sync_redis
                 self._client = sync_redis.from_url(
@@ -29,8 +37,13 @@ class RedisCache:
                 self._client.ping()
                 logger.info("Redis cache connected")
             except Exception as e:
-                logger.warning("Redis unavailable, using memory cache: %s", e)
+                logger.warning(
+                    "Redis unavailable, using memory cache (next retry in %ds): %s",
+                    REDIS_RETRY_BACKOFF_SECONDS,
+                    e,
+                )
                 self._client = None
+                self._disabled_until = time.time() + REDIS_RETRY_BACKOFF_SECONDS
         return self._client
 
     def get(self, key: str) -> Optional[Any]:
