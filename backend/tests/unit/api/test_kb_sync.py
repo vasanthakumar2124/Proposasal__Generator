@@ -10,6 +10,7 @@ Covers:
 """
 
 from uuid import uuid4
+from app.api.errors import register_error_handlers
 
 import pytest
 from fastapi import FastAPI
@@ -47,6 +48,7 @@ def client(mongo_db, monkeypatch):
     monkeypatch.setattr(settings, "QDRANT_API_KEY", "")
     monkeypatch.setattr("app.rag.service.embedding_service", FakeEmbed())
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(api_router)
     app.include_router(api_v2_router)
     with TestClient(app) as c:

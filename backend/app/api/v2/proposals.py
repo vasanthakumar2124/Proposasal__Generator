@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.domain.exceptions import EntityNotFoundError, InvalidStateTransitionError
+from app.domain.exceptions import InvalidStateTransitionError
 from app.infrastructure.di.container import get_service
 from app.middleware.tenant_context import TenantContext, ensure_tenant_access, get_tenant_context
 from app.services.proposal_collab_service import ProposalCollabService
@@ -107,10 +107,7 @@ async def restore_proposal_version(
     ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
     version_svc: ProposalVersionService = Depends(get_service(ProposalVersionService)),
 ):
-    try:
-        return await version_svc.restore_version(proposal_id, version_id, ctx.organization_id, ctx.user.id)
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    return await version_svc.restore_version(proposal_id, version_id, ctx.organization_id, ctx.user.id)
 
 
 @router.get("/{proposal_id}/versions/latest")
@@ -120,10 +117,7 @@ async def latest_proposal_version(
     version_svc: ProposalVersionService = Depends(get_service(ProposalVersionService)),
 ):
     """Alias: returns the most recent snapshot (version list head)."""
-    try:
-        versions = await version_svc.list_versions(proposal_id, ctx.organization_id)
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    versions = await version_svc.list_versions(proposal_id, ctx.organization_id)
     if not versions:
         raise HTTPException(status_code=404, detail="No versions found")
     return versions[0]
@@ -135,10 +129,7 @@ async def count_proposal_versions(
     ctx: TenantContext = Depends(get_tenant_context("proposal:read")),
     version_svc: ProposalVersionService = Depends(get_service(ProposalVersionService)),
 ):
-    try:
-        versions = await version_svc.list_versions(proposal_id, ctx.organization_id)
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    versions = await version_svc.list_versions(proposal_id, ctx.organization_id)
     return {"proposal_id": proposal_id, "count": len(versions)}
 
 
@@ -152,15 +143,9 @@ async def add_proposal_comment(
     ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
     collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
 ):
-    try:
-        comment = await collab.add_comment(
-            ctx.organization_id, proposal_id, ctx.user.id, body.text, body.section
-        )
-    except EntityNotFoundError:
-        raise HTTPException(status_code=404, detail="Proposal not found")
-    except Exception:
-        raise HTTPException(status_code=404, detail="Proposal not found")
-    return comment
+    return await collab.add_comment(
+        ctx.organization_id, proposal_id, ctx.user.id, body.text, body.section
+    )
 
 
 @router.get("/{proposal_id}/comments")
@@ -169,12 +154,7 @@ async def list_proposal_comments(
     ctx: TenantContext = Depends(get_tenant_context("proposal:read")),
     collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
 ):
-    try:
-        comments = await collab.list_comments(ctx.organization_id, proposal_id)
-    except EntityNotFoundError:
-        raise HTTPException(status_code=404, detail="Proposal not found")
-    except Exception:
-        raise HTTPException(status_code=404, detail="Proposal not found")
+    comments = await collab.list_comments(ctx.organization_id, proposal_id)
     return {"proposal_id": proposal_id, "comments": comments}
 
 
@@ -185,13 +165,7 @@ async def resolve_proposal_comment(
     ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
     collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
 ):
-    try:
-        comment = await collab.resolve_comment(ctx.organization_id, proposal_id, comment_id)
-    except EntityNotFoundError:
-        raise HTTPException(status_code=404, detail="Comment not found")
-    except Exception:
-        raise HTTPException(status_code=404, detail="Comment not found")
-    return comment
+    return await collab.resolve_comment(ctx.organization_id, proposal_id, comment_id)
 
 
 # ---- Collaboration: share links ----------------------------------------
@@ -204,15 +178,9 @@ async def create_proposal_share(
     ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
     collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
 ):
-    try:
-        share = await collab.create_share(
-            ctx.organization_id, proposal_id, ctx.user.id, body.expires_in_days
-        )
-    except EntityNotFoundError:
-        raise HTTPException(status_code=404, detail="Proposal not found")
-    except Exception:
-        raise HTTPException(status_code=404, detail="Proposal not found")
-    return share
+    return await collab.create_share(
+        ctx.organization_id, proposal_id, ctx.user.id, body.expires_in_days
+    )
 
 
 @router.get("/{proposal_id}/shares")
@@ -221,12 +189,7 @@ async def list_proposal_shares(
     ctx: TenantContext = Depends(get_tenant_context("proposal:read")),
     collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
 ):
-    try:
-        shares = await collab.list_shares(ctx.organization_id, proposal_id)
-    except EntityNotFoundError:
-        raise HTTPException(status_code=404, detail="Proposal not found")
-    except Exception:
-        raise HTTPException(status_code=404, detail="Proposal not found")
+    shares = await collab.list_shares(ctx.organization_id, proposal_id)
     return {"proposal_id": proposal_id, "shares": shares}
 
 
@@ -237,10 +200,4 @@ async def revoke_proposal_share(
     ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
     collab: ProposalCollabService = Depends(get_service(ProposalCollabService)),
 ):
-    try:
-        share = await collab.revoke_share(ctx.organization_id, proposal_id, share_id)
-    except EntityNotFoundError:
-        raise HTTPException(status_code=404, detail="Share not found")
-    except Exception:
-        raise HTTPException(status_code=404, detail="Share not found")
-    return share
+    return await collab.revoke_share(ctx.organization_id, proposal_id, share_id)

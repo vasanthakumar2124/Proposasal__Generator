@@ -1,4 +1,5 @@
 import pytest
+from app.api.errors import register_error_handlers
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -41,6 +42,7 @@ def make_client(monkeypatch, service, user_org="org-a"):
     monkeypatch.setattr("app.rag.service.embedding_service", FakeEmbed())
 
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(router, prefix="/rag")
     app.dependency_overrides[get_current_user] = lambda: FakeUser(user_org)
     app.dependency_overrides[get_current_org] = lambda: user_org

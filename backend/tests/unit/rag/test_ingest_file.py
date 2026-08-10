@@ -1,4 +1,5 @@
 import io
+from app.api.errors import register_error_handlers
 
 import pytest
 from fastapi import FastAPI
@@ -46,6 +47,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path / "uploads"))
 
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(router, prefix="/rag")
     app.dependency_overrides[get_current_user] = lambda: FakeUser()
     app.dependency_overrides[get_current_org] = lambda: "org-a"

@@ -1,4 +1,5 @@
 import asyncio
+from app.api.errors import register_error_handlers
 import json
 
 from fastapi import FastAPI
@@ -62,6 +63,7 @@ def make_client(monkeypatch, proposal_svc=FakeProposalService):
     )
 
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(router)
     app.dependency_overrides[get_sse_user] = lambda: FakeUser()
     return TestClient(app)

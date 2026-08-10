@@ -9,6 +9,7 @@ Covers:
 """
 
 from uuid import uuid4
+from app.api.errors import register_error_handlers
 
 import pytest
 from fastapi import FastAPI
@@ -36,6 +37,7 @@ def mongo_db(monkeypatch):
 def client(mongo_db, monkeypatch):
     db, db_name = mongo_db
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(api_router)
     app.include_router(api_v2_router)
     with TestClient(app) as c:

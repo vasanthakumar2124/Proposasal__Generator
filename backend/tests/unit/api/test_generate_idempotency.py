@@ -6,6 +6,7 @@ real task is enqueued and no LLM work runs).
 """
 
 from uuid import uuid4
+from app.api.errors import register_error_handlers
 
 import pytest
 from bson import ObjectId
@@ -36,6 +37,7 @@ def client(mongo_db, monkeypatch):
     monkeypatch.setattr(settings, "QDRANT_API_KEY", "")
     monkeypatch.setattr("app.api.v1.proposals.generate_proposal_task", DummyCeleryTask())
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(api_router)
     with TestClient(app) as c:
         c.portal.call(mongodb.ensure_indexes)

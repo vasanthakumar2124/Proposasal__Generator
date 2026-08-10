@@ -9,6 +9,7 @@ Covers:
 """
 
 from io import BytesIO
+from app.api.errors import register_error_handlers
 from uuid import uuid4
 
 import pytest
@@ -79,6 +80,7 @@ def client(mongo_db, monkeypatch, tmp_path):
 
     monkeypatch.setattr("app.services.rfp_service.rfp_extraction_agent", FakeRfpAgent())
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(api_router)
     app.include_router(api_v2_router)
     with TestClient(app) as c:

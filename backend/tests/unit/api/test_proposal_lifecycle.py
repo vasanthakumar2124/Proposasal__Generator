@@ -10,6 +10,7 @@ Covers:
 """
 
 from uuid import uuid4
+from app.api.errors import register_error_handlers
 
 import pytest
 from bson import ObjectId
@@ -42,6 +43,7 @@ def client(mongo_db, monkeypatch):
     monkeypatch.setattr("app.api.v1.proposals.generate_proposal_task", DummyCeleryTask())
     monkeypatch.setattr("app.api.v2.projects.generate_proposal_task", DummyCeleryTask())
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(api_router)
     app.include_router(api_v2_router)
     with TestClient(app) as c:

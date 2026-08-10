@@ -1,7 +1,7 @@
 """Step 7: cross-client leak suite.
 
 A proposal generated for client A must never contain content from client B's
-past proposals — even though both clients live in the same organization and
+past proposals ??? even though both clients live in the same organization and
 share the org-scoped Qdrant past_proposals collection.
 
 Covers, end-to-end through the real API stack:
@@ -13,6 +13,7 @@ Covers, end-to-end through the real API stack:
 """
 
 from uuid import uuid4
+from app.api.errors import register_error_handlers
 
 import pytest
 from fastapi import FastAPI
@@ -53,6 +54,7 @@ def client(mongo_db, monkeypatch):
     monkeypatch.setattr(settings, "QDRANT_API_KEY", "")
     monkeypatch.setattr("app.rag.service.embedding_service", FakeEmbed())
     app = FastAPI()
+    register_error_handlers(app)
     app.include_router(api_router)
     app.include_router(api_v2_router)
     with TestClient(app) as c:

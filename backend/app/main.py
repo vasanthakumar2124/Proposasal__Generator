@@ -10,6 +10,7 @@ from app.infrastructure.database.redis import connect_to_redis, close_redis_conn
 from app.api.v1.api import api_router
 from app.api.v2.api import api_v2_router
 from app.domain.exceptions import DomainError
+from app.api.errors import register_error_handlers
 from app.middleware import RateLimitMiddleware
 
 setup_logging()
@@ -49,6 +50,9 @@ app.add_middleware(
 @app.exception_handler(DomainError)
 async def domain_error_handler(request: Request, exc: DomainError):
     return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+register_error_handlers(app)
 
 
 app.add_middleware(RateLimitMiddleware)
