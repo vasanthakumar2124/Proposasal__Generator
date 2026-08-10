@@ -10,6 +10,8 @@ import { ArrowLeft, FileText, Download, FileDown, AlertTriangle } from 'lucide-r
 import VersionHistory from '../components/proposal/VersionHistory'
 import StatusControl from '../components/proposal/StatusControl'
 import OutcomeControl from '../components/proposal/OutcomeControl'
+import CommentsPanel from '../components/proposal/CommentsPanel'
+import SharePanel from '../components/proposal/SharePanel'
 
 const STATUS_COLORS: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-800',
@@ -219,6 +221,8 @@ export default function ProposalDetail() {
       </div>
 
       <VersionHistory proposalId={id!} />
+      <CommentsPanel proposalId={id!} />
+      <SharePanel proposalId={id!} />
     </div>
   )
 }

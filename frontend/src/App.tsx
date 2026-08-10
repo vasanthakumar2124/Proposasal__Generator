@@ -21,6 +21,7 @@ import BillingPage from './pages/Billing'
 import AnalyticsPage from './pages/Analytics'
 import ActivityPage from './pages/Activity'
 import KnowledgeBase from './pages/KnowledgeBase'
+import PublicShareView from './pages/PublicShareView'
 
 function App() {
   return (
@@ -49,6 +50,8 @@ function App() {
                   <Route path="/knowledge" element={<KnowledgeBase />} />
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 </Route>
+
+                <Route path="/shared/:token" element={<PublicShareView />} />
 
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>

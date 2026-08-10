@@ -68,4 +68,51 @@ export const proposalLifecycleApi = {
     v2Client.post<{ _id: string; outcome: string }>(`/proposals/${proposalId}/outcome`, { outcome, notes }),
 }
 
+export interface ProposalComment {
+  _id: string
+  proposal_id: string
+  author_id: string
+  text: string
+  section: string | null
+  resolved: boolean
+  created_at: string
+}
+
+export interface ProposalShare {
+  _id: string
+  proposal_id: string
+  created_by: string
+  token: string
+  revoked: boolean
+  expires_at: string
+  created_at: string
+}
+
+export interface PublicShareView {
+  proposal_id: string
+  title: string
+  sections: Record<string, unknown>
+  status: string
+  version: number
+}
+
+export const proposalCollabApi = {
+  addComment: (proposalId: string, text: string, section?: string) =>
+    v2Client.post<ProposalComment>(`/proposals/${proposalId}/comments`, { text, section: section || null }),
+  listComments: (proposalId: string) =>
+    v2Client.get<{ proposal_id: string; comments: ProposalComment[] }>(`/proposals/${proposalId}/comments`),
+  resolveComment: (proposalId: string, commentId: string) =>
+    v2Client.post<ProposalComment>(`/proposals/${proposalId}/comments/${commentId}/resolve`),
+  createShare: (proposalId: string, expiresInDays: number) =>
+    v2Client.post<ProposalShare>(`/proposals/${proposalId}/shares`, { expires_in_days: expiresInDays }),
+  listShares: (proposalId: string) =>
+    v2Client.get<{ proposal_id: string; shares: ProposalShare[] }>(`/proposals/${proposalId}/shares`),
+  revokeShare: (proposalId: string, shareId: string) =>
+    v2Client.delete<ProposalShare>(`/proposals/${proposalId}/shares/${shareId}`),
+}
+
+export const publicShareApi = {
+  view: (token: string) => v2Client.get<PublicShareView>(`/shares/${token}`),
+}
+
 export type RestoreResponse = ProposalVersion
