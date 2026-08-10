@@ -109,8 +109,12 @@ export default function Projects() {
                     {project.description || 'No description'}
                   </p>
                   <div className="mt-3 flex gap-2">
-                    <Badge variant="outline">{project.industry}</Badge>
-                    <Badge variant="outline">{project.project_type}</Badge>
+                    {project.industry ? (
+                      <Badge variant="outline">{project.industry}</Badge>
+                    ) : null}
+                    {project.project_type ? (
+                      <Badge variant="outline">{project.project_type}</Badge>
+                    ) : null}
                   </div>
                 </CardContent>
               </Card>

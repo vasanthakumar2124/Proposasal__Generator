@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react'
-import { useAppDispatch, useAppSelector } from '../store/hooks'
-import { fetchWorkspaces, createWorkspace } from '../store/slices/workspaceSlice'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { workspacesApi } from '../api/workspaces'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Badge } from '../components/ui/Badge'
+import { Skeleton } from '../components/ui/Skeleton'
 import {
   Dialog,
   DialogContent,
@@ -16,24 +17,33 @@ import { Plus, FolderOpen } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 export default function WorkspacePage() {
-  const dispatch = useAppDispatch()
   const navigate = useNavigate()
-  const { workspaces, loading } = useAppSelector((state) => state.workspace)
-  const { user } = useAppSelector((state) => state.auth)
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
 
-  useEffect(() => {
-    dispatch(fetchWorkspaces())
-  }, [dispatch])
+  const { data, isLoading } = useQuery({
+    queryKey: ['workspaces'],
+    queryFn: () => workspacesApi.list(),
+  })
 
-  const handleCreate = async () => {
-    if (!name.trim()) return
-    await dispatch(createWorkspace({ name, description }))
-    setName('')
-    setDescription('')
-    setOpen(false)
+  const createMutation = useMutation({
+    mutationFn: ({ name, description }: { name: string; description?: string }) =>
+      workspacesApi.create({ name, description }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workspaces'] })
+      setName('')
+      setDescription('')
+      setOpen(false)
+    },
+  })
+
+  const workspaces = data?.data?.items || []
+
+  const handleCreate = () => {
+    if (!name.trim() || createMutation.isPending) return
+    createMutation.mutate({ name, description })
   }
 
   return (
@@ -71,20 +81,23 @@ export default function WorkspacePage() {
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
-              <Button onClick={handleCreate} className="w-full" disabled={!name.trim()}>
-                Create Workspace
+              {createMutation.isError && (
+                <p className="text-sm text-destructive">
+                  {(createMutation.error as Error).message || 'Failed to create workspace'}
+                </p>
+              )}
+              <Button onClick={handleCreate} className="w-full" disabled={!name.trim() || createMutation.isPending}>
+                {createMutation.isPending ? 'Creating...' : 'Create Workspace'}
               </Button>
             </div>
           </DialogContent>
         </Dialog>
       </div>
 
-      {loading ? (
+      {isLoading ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((i) => (
-            <Card key={i} className="animate-pulse">
-              <CardContent className="h-32" />
-            </Card>
+            <Skeleton key={i} className="h-32" />
           ))}
         </div>
       ) : workspaces.length === 0 ? (

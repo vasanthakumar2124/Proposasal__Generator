@@ -41,7 +41,7 @@ export const knowledgeApi = {
     form.append('file', file)
     form.append('collection_name', collectionName)
     return apiClient.post<IngestResponse>('/rag/ingest/file', form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      headers: { 'Content-Type': undefined },
     })
   },
 

@@ -213,6 +213,10 @@ export default function BillingPage() {
               plan={plan}
               currentPlan={subscription}
               onSelect={() => {
+                const isCurrent = subscription === plan.id
+                if (isCurrent && !window.confirm(`Switch billing to the ${plan.name} plan with the current billing interval?`)) {
+                  return
+                }
                 setPendingPlan(plan.id)
                 checkout.mutate(plan.id)
               }}

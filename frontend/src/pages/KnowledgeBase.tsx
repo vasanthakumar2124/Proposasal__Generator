@@ -32,6 +32,8 @@ export default function KnowledgeBase() {
   const [searched, setSearched] = useState('')
   const [results, setResults] = useState<SearchResult[]>([])
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [uploadSuccess, setUploadSuccess] = useState('')
+  const [uploadError, setUploadError] = useState('')
 
   const { data: collections, isLoading: loadingCollections } = useQuery({
     queryKey: ['knowledge-collections'],
@@ -40,10 +42,17 @@ export default function KnowledgeBase() {
 
   const uploadMutation = useMutation({
     mutationFn: (file: File) => knowledgeApi.ingestFile(file, collection),
-    onSuccess: () => {
+    onSuccess: (resp) => {
       queryClient.invalidateQueries({ queryKey: ['knowledge-collections'] })
       setSelectedFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
+      setUploadError('')
+      setUploadSuccess(`Uploaded ${resp.data.ingested} document${resp.data.ingested === 1 ? '' : 's'} to ${labelFor(collection)}`)
+      window.setTimeout(() => setUploadSuccess(''), 5000)
+    },
+    onError: (err: Error) => {
+      setUploadSuccess('')
+      setUploadError(err.message || 'Upload failed')
     },
   })
 
@@ -104,8 +113,11 @@ export default function KnowledgeBase() {
               {uploadMutation.isPending ? 'Uploading...' : 'Upload'}
             </Button>
           </div>
-          {uploadMutation.isError && (
-            <p className="text-sm text-destructive">Upload failed: {(uploadMutation.error as Error).message}</p>
+          {uploadSuccess && (
+            <p className="text-sm text-green-600">{uploadSuccess}</p>
+          )}
+          {uploadError && (
+            <p className="text-sm text-destructive">Upload failed: {uploadError}</p>
           )}
         </CardContent>
       </Card>
