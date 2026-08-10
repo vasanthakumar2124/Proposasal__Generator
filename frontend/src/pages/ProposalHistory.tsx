@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useProposals, useDeleteProposal } from '../hooks/useProposals'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
@@ -32,9 +32,10 @@ const OUTCOME_FILTERS = ['all', 'won', 'lost', 'no_decision']
 
 export default function ProposalHistory() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [statusFilter, setStatusFilter] = useState('all')
   const [outcomeFilter, setOutcomeFilter] = useState('all')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(searchParams.get('q') || '')
   const { data, isLoading } = useProposals(statusFilter !== 'all' ? statusFilter : undefined)
   const deleteProposal = useDeleteProposal()
 

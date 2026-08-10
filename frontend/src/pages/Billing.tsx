@@ -22,7 +22,7 @@ function PlanCard({
 }: {
   plan: { id: string; name: string; price_monthly: number; price_yearly: number }
   currentPlan?: string
-  onSelect: (interval: 'month' | 'year') => void
+  onSelect: () => void
   loading: boolean
 }) {
   const isCurrent = currentPlan === plan.id
@@ -72,7 +72,7 @@ function PlanCard({
             className="w-full"
             variant={isCurrent ? 'outline' : 'default'}
             disabled={loading}
-            onClick={() => onSelect(isCurrent ? 'year' : 'month')}
+            onClick={onSelect}
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {isCurrent ? 'Manage' : `Choose ${plan.name}`}
@@ -85,6 +85,7 @@ function PlanCard({
 
 export default function BillingPage() {
   const [interval, setInterval] = useState<'month' | 'year'>('month')
+  const [pendingPlan, setPendingPlan] = useState<string | null>(null)
 
   const { data: plansData } = useQuery({
     queryKey: ['billing-plans'],
@@ -107,6 +108,7 @@ export default function BillingPage() {
       const url = data.data?.url || data.data?.data?.url
       if (url) window.location.href = url
     },
+    onSettled: () => setPendingPlan(null),
   })
 
   const plans = plansData?.data?.plans || plansData?.data?.data?.plans || []
@@ -210,8 +212,11 @@ export default function BillingPage() {
               key={plan.id}
               plan={plan}
               currentPlan={subscription}
-              onSelect={() => checkout.mutate(plan.id)}
-              loading={checkout.isPending}
+              onSelect={() => {
+                setPendingPlan(plan.id)
+                checkout.mutate(plan.id)
+              }}
+              loading={checkout.isPending && pendingPlan === plan.id}
             />
           ))}
         </div>

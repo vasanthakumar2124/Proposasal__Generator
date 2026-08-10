@@ -8,7 +8,7 @@ import { Badge } from '../components/ui/Badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/Table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/Dialog'
 import { Skeleton } from '../components/ui/Skeleton'
-import { Plus, Search, Building2, Mail, Phone, MoreHorizontal } from 'lucide-react'
+import { Plus, Search, Building2, Mail, Phone, Trash2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -110,8 +110,17 @@ export default function Clients() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Button variant="ghost" size="icon" onClick={() => deleteMutation.mutate(client._id)}>
-                          <MoreHorizontal className="h-4 w-4" />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title={`Delete ${client.name}`}
+                          onClick={() => {
+                            if (window.confirm(`Delete client "${client.name}"? This cannot be undone.`)) {
+                              deleteMutation.mutate(client._id)
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       </TableCell>
                     </TableRow>

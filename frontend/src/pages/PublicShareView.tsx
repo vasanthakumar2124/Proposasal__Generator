@@ -6,9 +6,14 @@ import { Button } from '../components/ui/Button'
 import { Link2, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 
+function SVGInline({ svg }: { svg: string }) {
+  if (!svg) return null
+  return <div className="my-4 flex justify-center" dangerouslySetInnerHTML={{ __html: svg }} />
+}
+
 function SectionView({ data }: { data: unknown }) {
   if (data === null || data === undefined) return null
-  if (typeof data === 'string') return <p className="text-gray-700 mb-2">{data}</p>
+  if (typeof data === 'string') return data.includes('<svg') ? <SVGInline svg={data} /> : <p className="text-gray-700 mb-2">{data}</p>
   if (typeof data === 'object' && !Array.isArray(data)) {
     const entries = Object.entries(data as Record<string, unknown>).filter(([, v]) => v)
     if (entries.length === 0) return null
@@ -81,8 +86,10 @@ export default function PublicShareView() {
   }
 
   const share = data.data
+  const diagramData = (share.sections as Record<string, unknown>)['diagram_data'] as Record<string, string> | undefined
+
   const displaySections = Object.entries(share.sections).filter(
-    ([key]) => !['metadata', 'cover_page', 'table_of_contents'].includes(key)
+    ([key]) => !['metadata', 'cover_page', 'table_of_contents', 'diagram_data'].includes(key)
   )
 
   return (
@@ -99,6 +106,29 @@ export default function PublicShareView() {
           Shared read-only
         </span>
       </div>
+
+      {diagramData && (
+        <div className="space-y-8">
+          {diagramData.workflow_svg && (
+            <div className="bg-white rounded-lg border p-6">
+              <h2 className="text-xl font-bold text-blue-700 border-b pb-2 mb-4">Solution Workflow</h2>
+              <SVGInline svg={diagramData.workflow_svg} />
+            </div>
+          )}
+          {diagramData.architecture_svg && (
+            <div className="bg-white rounded-lg border p-6">
+              <h2 className="text-xl font-bold text-blue-700 border-b pb-2 mb-4">System Architecture</h2>
+              <SVGInline svg={diagramData.architecture_svg} />
+            </div>
+          )}
+          {diagramData.timeline_svg && (
+            <div className="bg-white rounded-lg border p-6">
+              <h2 className="text-xl font-bold text-blue-700 border-b pb-2 mb-4">Project Timeline</h2>
+              <SVGInline svg={diagramData.timeline_svg} />
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="space-y-8">
         {displaySections.length === 0 ? (
