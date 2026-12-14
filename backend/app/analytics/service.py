@@ -78,13 +78,55 @@ class AnalyticsService:
         outcome_match = {**base_match, "outcome": {"$ne": "pending"}}
         outcome_pipeline = [
             {"$match": outcome_match},
-            {"$group": {"_id": "$outcome", "count": {"$sum": 1}}},
+            {"$group": {"_id": {"client_id": "$client_id", "outcome": "$outcome"}, "count": {"$sum": 1}}},
         ]
         outcome_groups = await database.proposals.aggregate(outcome_pipeline).to_list(None)
-        outcome_map = {o["_id"]: o["count"] for o in outcome_groups}
+        outcome_map: dict[str, int] = defaultdict(int)
+        by_client_counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        has_client_groups = any(isinstance(o.get("_id"), dict) for o in outcome_groups)
+
+        for o in outcome_groups:
+            group_id = o.get("_id")
+            if isinstance(group_id, dict):
+                outcome_val = group_id.get("outcome")
+                client_id = group_id.get("client_id") or "unassigned"
+                if outcome_val:
+                    outcome_map[outcome_val] += o["count"]
+                    by_client_counts[client_id][outcome_val] += o["count"]
+            elif isinstance(group_id, str):
+                outcome_map[group_id] += o["count"]
+
         won = outcome_map.get("won", 0)
         lost = outcome_map.get("lost", 0)
         no_decision = outcome_map.get("no_decision", 0)
+
+        by_client = []
+        by_industry = []
+        if has_client_groups and by_client_counts:
+            clients = await database.clients.find({"organization_id": org_id}).to_list(None)
+            client_map = {str(c["_id"]): c for c in clients}
+            by_industry_counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+            for cid, counts in sorted(by_client_counts.items()):
+                client_doc = client_map.get(cid, {})
+                by_client.append({
+                    "client_id": cid,
+                    "name": client_doc.get("name", "Unassigned"),
+                    "won": counts.get("won", 0),
+                    "lost": counts.get("lost", 0),
+                    "win_rate": _win_rate(counts.get("won", 0), counts.get("lost", 0)),
+                })
+                industry = client_doc.get("industry") or "Unclassified"
+                for k, v in counts.items():
+                    by_industry_counts[industry][k] += v
+            by_industry = [
+                {
+                    "industry": industry,
+                    "won": counts.get("won", 0),
+                    "lost": counts.get("lost", 0),
+                    "win_rate": _win_rate(counts.get("won", 0), counts.get("lost", 0)),
+                }
+                for industry, counts in sorted(by_industry_counts.items())
+            ]
         pending_pipeline = [
             {"$match": {**base_match, "outcome": "pending"}},
             {"$count": "count"},
@@ -281,6 +323,8 @@ class AnalyticsService:
                 "no_decision": no_decision,
                 "pending": pending,
                 "win_rate": _win_rate(won, lost),
+                "by_client": by_client,
+                "by_industry": by_industry,
             },
             "proposals_over_time": proposals_over_time,
             "bid_no_bid": bid_no_bid,

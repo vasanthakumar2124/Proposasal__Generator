@@ -12,6 +12,8 @@ jobs:
       QDRANT_URL: ""
       QDRANT_API_KEY: ""
       MONGODB_URL: mongodb://localhost:27017
+      DATABASE_NAME: proposalcraft_test
+      JWT_SECRET_KEY: ci-test-secret-key-not-for-production-use
       REDIS_URL: redis://localhost:6379
     services:
       mongodb:
@@ -31,10 +33,23 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install system dependencies (WeasyPrint)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libpango-1.0-0 \
+            libpangocairo-1.0-0 \
+            libpangoft2-1.0-0 \
+            libcairo2 \
+            libgdk-pixbuf-2.0-0 \
+            libffi-dev \
+            shared-mime-info \
+            fonts-liberation
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt vulture
+          pip install -r requirements.txt pytest pytest-asyncio pymupdf vulture
 
       - name: Test suite
         run: python -m pytest -q
