@@ -43,6 +43,8 @@ class OutcomeBreakdown(BaseModel):
     no_decision: int = 0
     pending: int = 0
     win_rate: float = 0.0
+    by_client: list[dict] = Field(default_factory=list)
+    by_industry: list[dict] = Field(default_factory=list)
 
 
 class BidNoBidSummary(BaseModel):
