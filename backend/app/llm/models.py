@@ -14,29 +14,40 @@ class ModelConfig:
 
 
 MODEL_REGISTRY: dict[str, dict[str, ModelConfig]] = {
-    "groq": {
-        "fast": ModelConfig("groq", "llama-3.1-8b-instant", 0.00000010, 0.00000010),
-        "default": ModelConfig("groq", "llama-3.3-70b-versatile", 0.00000059, 0.00000079),
+    "gemini": {
+        "default": ModelConfig("gemini", "gemini-3.6-flash", 0.00000015, 0.00000060),
     },
-    "openai": {
-        "fast": ModelConfig("openai", "gpt-4o-mini", 0.00000015, 0.00000060),
-        "default": ModelConfig("openai", "gpt-4o", 0.00000250, 0.00001000),
+    "cerebras": {
+        "default": ModelConfig("cerebras", "gpt-oss-120b", 0.00000060, 0.00000060),
+    },
+    "groq": {
+        "fast": ModelConfig("groq", "openai/gpt-oss-20b", 0.00000010, 0.00000010),
+        "default": ModelConfig("groq", "openai/gpt-oss-120b", 0.00000059, 0.00000079),
     },
     "nvidia": {
-        # meta/llama-3.1-8b-instruct measured ~10s/call (vs 78-188s for
-        # nemotron-super-49b) on this free-tier account; fast fallback when
-        # Groq's 100k TPD window is exhausted. Quality is lower, so the rubric
-        # retry loop may re-run the writer — still ~2-4x faster end to end.
-        "fast": ModelConfig("nvidia", "meta/llama-3.1-8b-instruct", 0.0, 0.0),
-        "default": ModelConfig("nvidia", "meta/llama-3.1-8b-instruct", 0.0, 0.0),
-    },
-    "ollama": {
-        "default": ModelConfig("ollama", "llama3.1:8b", 0.0, 0.0),
+        # nemotron-3.5-lightning-30b-a3b: 30B total / 3B active MoE, fastest
+        # model on the free tier — used as the fast fallback when Groq's 100k
+        # TPD window is exhausted.
+        # llama-3.3-nemotron-super-49b-v1.5: 49B derived from Llama 3.3 70B,
+        # strong reasoning/chat, used as the default tier.
+        # Both confirmed live on integrate.api.nvidia.com/v1 (Sep 2026).
+        "fast": ModelConfig("nvidia", "nvidia/nemotron-3.5-lightning-30b-a3b", 0.0, 0.0),
+        "default": ModelConfig("nvidia", "nvidia/llama-3.3-nemotron-super-49b-v1.5", 0.0, 0.0),
     },
 }
 
 TASK_MODEL_MAP: dict[TaskComplexity, list[tuple[str, str]]] = {
-    "simple": [("groq", "fast"), ("openai", "fast"), ("nvidia", "fast"), ("ollama", "default"), ("groq", "default")],
-    "medium": [("groq", "default"), ("groq", "fast"), ("openai", "fast"), ("nvidia", "default"), ("ollama", "default")],
-    "complex": [("groq", "default"), ("groq", "fast"), ("openai", "default"), ("nvidia", "default"), ("ollama", "default")],
+    "simple": [("groq", "fast"), ("nvidia", "fast"), ("groq", "default")],
+    "medium": [("groq", "default"), ("groq", "fast"), ("nvidia", "default")],
+    "complex": [("groq", "default"), ("groq", "fast"), ("nvidia", "default")],
 }
+
+# Provider chain for RFP extraction — Gemini is primary because it handles
+# the full ~16K-token RFP prompt without truncation. Other agents (writer,
+# reviewer, requirements) use TASK_MODEL_MAP above and stay on Groq/NVIDIA.
+RFP_PROVIDER_CHAIN: list[tuple[str, str]] = [
+    ("gemini", "default"),
+    ("groq", "default"),
+    ("groq", "fast"),
+    ("nvidia", "default"),
+]

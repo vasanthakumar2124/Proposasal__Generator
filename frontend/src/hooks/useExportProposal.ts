@@ -11,20 +11,10 @@ export function useExportProposal() {
     setExporting(fmt)
     setExportError(null)
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || '/api/v1'}/proposals/${id}/export/${fmt}`, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('access_token')}`,
-        },
+      const res = await apiClient.get(`/proposals/${id}/export/${fmt}`, {
+        responseType: 'blob',
       })
-      if (!res.ok) {
-        let detail = 'Export failed'
-        try {
-          const err = await res.json()
-          detail = err.detail || detail
-        } catch {}
-        throw new Error(detail)
-      }
-      const blob = await res.blob()
+      const blob = res.data as Blob
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url

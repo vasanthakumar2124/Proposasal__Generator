@@ -20,6 +20,9 @@ def test_current_period_format():
 
 
 def test_usage_meter_increments(monkeypatch):
+    from app.config.settings import settings
+
+    monkeypatch.setattr(settings, "ENABLE_USAGE_METERING", True)
     updates = []
 
     class FakeDb:

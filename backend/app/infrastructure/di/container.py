@@ -2,6 +2,7 @@ from typing import Callable, Type
 
 from app.services.auth_service import AuthService
 from app.services.client_service import ClientService
+from app.services.company_profile_service import CompanyProfileService
 from app.services.generated_proposal_service import GeneratedProposalService
 from app.services.member_service import MemberService
 from app.services.organization_service import OrganizationService
@@ -15,6 +16,7 @@ from app.services.workspace_service import WorkspaceService
 ServiceType = (
     AuthService
     | ClientService
+    | CompanyProfileService
     | GeneratedProposalService
     | MemberService
     | OrganizationService
@@ -51,6 +53,7 @@ container = Container()
 
 container.register(AuthService, lambda: AuthService())
 container.register(ClientService, lambda: ClientService())
+container.register(CompanyProfileService, lambda: CompanyProfileService())
 container.register(GeneratedProposalService, lambda: GeneratedProposalService())
 container.register(MemberService, lambda: MemberService())
 container.register(OrganizationService, lambda: OrganizationService())

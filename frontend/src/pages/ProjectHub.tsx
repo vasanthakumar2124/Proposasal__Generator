@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { projectHubApi } from '../api/v2'
 import { proposalsApi } from '../api/proposals'
@@ -36,6 +36,8 @@ const PROJECT_TYPES = [
 export default function ProjectHub() {
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
+  const [searchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab')
   const queryClient = useQueryClient()
 
   const { data, isLoading } = useQuery({
@@ -50,7 +52,9 @@ export default function ProjectHub() {
   const [projectType, setProjectType] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
   const [featuresText, setFeaturesText] = useState('')
-  const [tab, setTab] = useState<'overview' | 'compliance'>('overview')
+  const [tab, setTab] = useState<'overview' | 'compliance'>(
+    tabParam === 'compliance' ? 'compliance' : 'overview'
+  )
 
   const project = data?.data?.project
   const formKey = project?._id || ''

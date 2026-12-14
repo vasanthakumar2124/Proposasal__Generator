@@ -12,6 +12,34 @@ from app.infrastructure.cache.rate_limit_store import rate_limit_store
 logger = logging.getLogger("proposalcraft.middleware.rate_limit")
 
 
+def _extract_user_id(request: Request) -> str:
+    auth = request.headers.get("authorization", "")
+    if auth.startswith("Bearer "):
+        token = auth[7:]
+        try:
+            from jose import jwt as jose_jwt
+            from app.config.settings import settings as _settings
+            payload = jose_jwt.decode(token, _settings.JWT_SECRET_KEY, algorithms=[_settings.JWT_ALGORITHM])
+            return payload.get("sub", request.client.host if request.client else "unknown")
+        except Exception:
+            pass
+    return request.client.host if request.client else "unknown"
+
+
+def _extract_org_id(request: Request) -> str:
+    auth = request.headers.get("authorization", "")
+    if auth.startswith("Bearer "):
+        token = auth[7:]
+        try:
+            from jose import jwt as jose_jwt
+            from app.config.settings import settings as _settings
+            payload = jose_jwt.decode(token, _settings.JWT_SECRET_KEY, algorithms=[_settings.JWT_ALGORITHM])
+            return payload.get("org_id", "unknown")
+        except Exception:
+            pass
+    return "unknown"
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
         super().__init__(app)
@@ -22,8 +50,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         now = time.time()
 
-        user_id = request.headers.get("X-User-Id", request.client.host if request.client else "unknown")
-        org_id = request.headers.get("X-Org-Id", "unknown")
+        user_id = _extract_user_id(request)
+        org_id = _extract_org_id(request)
 
         user_key = f"user:{user_id}"
         org_key = f"org:{org_id}"

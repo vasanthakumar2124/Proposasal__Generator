@@ -22,6 +22,7 @@ class ProposalStatus(str, Enum):
     APPROVED = "approved"
     REJECTED = "rejected"
     SENT = "sent"
+    ERROR = "error"
 
 
 class IndustryType(str, Enum):

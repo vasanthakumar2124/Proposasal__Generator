@@ -182,7 +182,9 @@ class ProposalCollabService:
 
     async def get_public_share(self, token: str) -> dict:
         """Resolve a share token to read-only proposal content. No auth
-        required — the token IS the credential."""
+        required — the token IS the credential. Returns rendered HTML
+        using the canonical rendering pipeline for full parity with
+        preview and PDF export."""
         share = await (await self._shares()).find_one({"token": token})
         if not share:
             raise EntityNotFoundError("Share link", "")
@@ -207,12 +209,60 @@ class ProposalCollabService:
         if not proposal:
             raise EntityNotFoundError("Proposal", share["proposal_id"])
 
+        proposal_id = str(proposal["_id"])
+        title = proposal.get("title", "Untitled")
+        sections = proposal.get("sections", {})
+        status = proposal.get("status", "draft")
+        version = proposal.get("version", 1)
+
+        # Build canonical render model and render to HTML
+        from app.render.normalizer import build_render_model
+        from app.render.pipeline import render_preview_html
+        from app.schemas.proposal_document import ProposalDocument
+
+        doc_raw = proposal.get("document")
+        if isinstance(doc_raw, dict) and doc_raw:
+            try:
+                document = ProposalDocument(**doc_raw)
+            except Exception:
+                document = ProposalDocument(cover=ProposalDocument.model_fields["cover"].default)
+                document.cover.title = title
+        else:
+            from app.schemas.proposal_document import build_document_from_legacy
+            document = build_document_from_legacy(
+                sections=sections, title=title,
+                company_name=proposal.get("company_name", ""),
+            )
+
+        # Resolve org branding for the share viewer
+        org_branding = None
+        try:
+            org_doc = await db.organizations.find_one(
+                {"_id": ObjectId(share["organization_id"])}
+            )
+            if org_doc and "branding" in org_doc:
+                org_branding = org_doc["branding"]
+        except Exception:
+            pass
+
+        render_model = build_render_model(
+            document=document,
+            sections=sections,
+            title=title,
+            version=version,
+            status=status,
+            org_branding=org_branding,
+            proposal_id=proposal_id,
+        )
+        html = render_preview_html(render_model)
+
         return {
-            "proposal_id": str(proposal["_id"]),
-            "title": proposal.get("title", "Untitled"),
-            "sections": proposal.get("sections", {}),
-            "status": proposal.get("status", "draft"),
-            "version": proposal.get("version", 1),
+            "proposal_id": proposal_id,
+            "title": title,
+            "sections": sections,
+            "status": status,
+            "version": version,
+            "rendered_html": html,
         }
 
 

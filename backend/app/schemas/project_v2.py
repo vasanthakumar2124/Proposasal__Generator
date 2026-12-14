@@ -17,3 +17,7 @@ class ProjectHubGenerateRequest(BaseModel):
     client_input: str = Field(..., min_length=1)
     domain: Optional[str] = None
     project_type: Optional[str] = None
+    # Phase 4: reviewed normalized context from /analyze-rfp or
+    # /analyze-requirements. When present, its requirements feed the graph's
+    # requirement node directly and its canonical client_input is used.
+    normalized_context: Optional[dict] = None

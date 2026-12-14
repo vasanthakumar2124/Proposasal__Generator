@@ -1,13 +1,13 @@
 SECTION_RULES = {
     "cover_page": {
         "generated_by": "system",
-        "required": True,
+        "required": False,
         "order": 1,
         "fallback": "Cover page generated from project metadata"
     },
     "table_of_contents": {
         "generated_by": "system",
-        "required": True,
+        "required": False,
         "order": 2,
         "fallback": "Auto-generated from section list"
     },

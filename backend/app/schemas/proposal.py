@@ -32,6 +32,7 @@ class ProposalResponse(BaseModel):
     status: ProposalStatus
     title: str
     sections: dict
+    document: dict = Field(default_factory=dict)
     ai_generated: bool
     generation_metadata: dict
     created_by: str
@@ -43,5 +44,9 @@ class ProposalResponse(BaseModel):
     updated_at: datetime
     proposal_id: Optional[str] = None
     company_name: Optional[str] = None
+    client_input: Optional[str] = None
+    error: Optional[str] = None
+    domain: Optional[str] = None
+    project_type: Optional[str] = None
 
     model_config = {"populate_by_name": True, "from_attributes": True}

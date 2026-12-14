@@ -37,15 +37,18 @@ class Settings(BaseSettings):
     GROQ_FAST_MODEL: str = "llama-3.1-8b-instant"
 
     OPENAI_API_KEY: str = ""
-    OPENAI_MODEL: str = "gpt-4o-mini"
 
     NVIDIA_API_KEY: str = ""
     NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
     NVIDIA_MODEL: str = "nvidia/llama-3.3-nemotron-super-49b-v1.5"
     NVIDIA_FAST_MODEL: str = "nvidia/llama-3.3-nemotron-super-49b-v1.5"
 
-    OLLAMA_BASE_URL: str = "http://localhost:11434"
-    OLLAMA_MODEL: str = "llama3.1:8b"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.6-flash"
+
+    CEREBRAS_API_KEY: str = ""
+    CEREBRAS_MODEL: str = "gpt-oss-120b"
+    CEREBRAS_BASE_URL: str = "https://api.cerebras.ai/v1"
 
     EMBEDDING_PROVIDER: str = "sentence_transformers"
 
@@ -57,6 +60,17 @@ class Settings(BaseSettings):
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""
     STRIPE_PUBLISHABLE_KEY: str = ""
+
+    STRIPE_PRICE_STARTER_MONTHLY: str = ""
+    STRIPE_PRICE_STARTER_YEARLY: str = ""
+    STRIPE_PRICE_PROFESSIONAL_MONTHLY: str = ""
+    STRIPE_PRICE_PROFESSIONAL_YEARLY: str = ""
+    STRIPE_PRICE_ENTERPRISE_MONTHLY: str = ""
+    STRIPE_PRICE_ENTERPRISE_YEARLY: str = ""
+
+    BILLING_SUCCESS_URL: str = "http://localhost:5173/billing?billing=success"
+    BILLING_CANCEL_URL: str = "http://localhost:5173/billing?billing=canceled"
+    BILLING_PORTAL_URL: str = "http://localhost:5173/billing"
 
     SENDGRID_API_KEY: str = ""
     FROM_EMAIL: str = "noreply@proposalcraft.ai"
@@ -80,6 +94,18 @@ class Settings(BaseSettings):
     S3_SECRET_KEY: str = ""
     S3_REGION: str = "us-east-1"
     S3_ENDPOINT: str = ""
+
+    ACCOUNT_LOCKOUT_ATTEMPTS: int = 5
+    ACCOUNT_LOCKOUT_MINUTES: int = 30
+    PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = 30
+    EMAIL_VERIFICATION_TOKEN_EXPIRE_MINUTES: int = 1440
+
+    SECURITY_HEADERS_ENABLED: bool = True
+
+    # Token budget per writer batch (input tokens).  Set conservatively for the
+    # current provider's limits (e.g. Groq free-tier ~8K TPM) but make it easy
+    # to raise when switching to a paid provider with higher limits.
+    WRITER_TARGET_INPUT_TOKENS: int = 5000
 
     LOG_LEVEL: str = "INFO"
     LOG_FORMAT: str = "json"

@@ -1,12 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { proposalsApi } from '../api/proposals'
-
-export function useProposals(status?: string) {
-  return useQuery({
-    queryKey: ['proposals', status],
-    queryFn: () => proposalsApi.list(0, 100, status),
-  })
-}
+import type { GenerateProposalInput } from '../types/generation'
 
 export function useProposal(id: string) {
   return useQuery({
@@ -16,18 +10,17 @@ export function useProposal(id: string) {
   })
 }
 
-export function useDeleteProposal() {
-  const qc = useQueryClient()
+export function useAnalyzeRequirements() {
   return useMutation({
-    mutationFn: (id: string) => proposalsApi.delete(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['proposals'] }),
+    mutationFn: (data: { client_input: string; domain?: string; project_type?: string; project_id?: string }) =>
+      proposalsApi.analyzeRequirements(data),
   })
 }
 
 export function useGenerateProposal() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (args: { data: { client_input: string; domain?: string; project_type?: string; project_id?: string }; idempotencyKey?: string }) =>
+    mutationFn: (args: { data: GenerateProposalInput; idempotencyKey?: string }) =>
       proposalsApi.generate(args.data, args.idempotencyKey),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['proposals'] }),
   })

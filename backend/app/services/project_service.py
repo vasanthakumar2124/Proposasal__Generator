@@ -1,9 +1,11 @@
+import re
 from typing import Optional
 
 from app.domain.entities.project import Project
 from app.domain.events import DomainEvent, EVENT_PROJECT_CREATED
 from app.domain.exceptions import EntityNotFoundError
 from app.domain.interfaces import ProjectRepository
+from app.infrastructure.database.mongodb import get_database
 from app.infrastructure.database.mongo_repositories.project_repo import MongoProjectRepository
 from app.infrastructure.log.audit import create_audit_log
 from app.infrastructure.events.bus import event_bus
@@ -46,5 +48,62 @@ class ProjectService:
         await self.get_project(project_id)
         await self.project_repo.delete(project_id)
 
-    async def list_projects(self, org_id: str, skip: int = 0, limit: int = 100, workspace_id: Optional[str] = None) -> list[Project]:
-        return await self.project_repo.get_by_organization(org_id, skip=skip, limit=limit, workspace_id=workspace_id)
+    async def list_projects(
+        self, org_id: str, skip: int = 0, limit: int = 100, workspace_id: Optional[str] = None,
+        query: Optional[str] = None, status: Optional[str] = None,
+        industry: Optional[str] = None, client_id: Optional[str] = None,
+        sort_by: str = "created_at", sort_order: str = "desc",
+    ) -> list[Project]:
+        """List projects with optional search, filtering, and sorting."""
+        db = await get_database()
+        match: dict = {"organization_id": org_id}
+        if workspace_id:
+            match["workspace_id"] = workspace_id
+        if status:
+            match["status"] = status
+        if industry:
+            match["industry"] = industry
+        if client_id:
+            match["client_id"] = client_id
+        if query:
+            sanitized = re.escape(query.strip())
+            if sanitized:
+                match["$or"] = [
+                    {"name": {"$regex": sanitized, "$options": "i"}},
+                    {"description": {"$regex": sanitized, "$options": "i"}},
+                ]
+
+        sort_field = sort_by if sort_by in ("created_at", "updated_at", "name", "status", "industry", "budget") else "created_at"
+        sort_dir = -1 if sort_order.lower() == "desc" else 1
+
+        cursor = db.projects.find(match).sort(sort_field, sort_dir).skip(skip).limit(limit)
+        results = []
+        async for doc in cursor:
+            if "_id" in doc:
+                doc["_id"] = str(doc["_id"])
+            results.append(Project(**doc))
+        return results
+
+    async def count_projects(
+        self, org_id: str, workspace_id: Optional[str] = None, query: Optional[str] = None,
+        status: Optional[str] = None, industry: Optional[str] = None, client_id: Optional[str] = None,
+    ) -> int:
+        """Count projects matching the given filters."""
+        db = await get_database()
+        match: dict = {"organization_id": org_id}
+        if workspace_id:
+            match["workspace_id"] = workspace_id
+        if status:
+            match["status"] = status
+        if industry:
+            match["industry"] = industry
+        if client_id:
+            match["client_id"] = client_id
+        if query:
+            sanitized = re.escape(query.strip())
+            if sanitized:
+                match["$or"] = [
+                    {"name": {"$regex": sanitized, "$options": "i"}},
+                    {"description": {"$regex": sanitized, "$options": "i"}},
+                ]
+        return await db.projects.count_documents(match)

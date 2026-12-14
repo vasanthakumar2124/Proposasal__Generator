@@ -1,16 +1,19 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.domain.entities.user import User
 from app.domain.exceptions import DuplicateEntityError, InvalidCredentialsError
 from app.schemas.auth import (
     RegisterRequest, LoginRequest, RefreshTokenRequest,
     AuthResponse, TokenResponse, UserResponse, UserUpdateRequest,
+    ForgotPasswordRequest, ResetPasswordRequest, ChangePasswordRequest,
 )
 from app.schemas.common import MessageResponse
 from app.services.auth_service import AuthService
 from app.services.user_service import UserService
 from app.api.deps import get_current_user
 from app.infrastructure.di.container import get_service
+from app.infrastructure.email.provider import email_provider
+from app.infrastructure.email.templates import email_verification_email, password_reset_email
 
 router = APIRouter()
 
@@ -146,6 +149,65 @@ async def logout(
     if body and body.refresh_token:
         await auth_service.logout(body.refresh_token)
     return MessageResponse(message="Logged out successfully")
+
+
+@router.post("/forgot-password", response_model=MessageResponse)
+async def forgot_password(
+    body: ForgotPasswordRequest,
+    auth_service: AuthService = Depends(get_service(AuthService)),
+):
+    token = await auth_service.request_password_reset(body.email)
+    if token:
+        subject, html = password_reset_email(token)
+        await email_provider.send(to=body.email, subject=subject, html=html)
+    return MessageResponse(message="If the email exists, a password reset link has been sent")
+
+
+@router.post("/reset-password", response_model=MessageResponse)
+async def reset_password(
+    body: ResetPasswordRequest,
+    auth_service: AuthService = Depends(get_service(AuthService)),
+):
+    ok = await auth_service.reset_password(body.token, body.password)
+    if not ok:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    return MessageResponse(message="Password has been reset successfully")
+
+
+@router.post("/verify-email", response_model=MessageResponse)
+async def verify_email(
+    token: str = Query(..., min_length=1),
+    auth_service: AuthService = Depends(get_service(AuthService)),
+):
+    ok = await auth_service.verify_email(token)
+    if not ok:
+        raise HTTPException(status_code=400, detail="Invalid or expired verification token")
+    return MessageResponse(message="Email verified successfully")
+
+
+@router.post("/resend-verification", response_model=MessageResponse)
+async def resend_verification(
+    user: User = Depends(get_current_user),
+    auth_service: AuthService = Depends(get_service(AuthService)),
+):
+    token = await auth_service.request_email_verification(user.id)
+    if token:
+        subject, html = email_verification_email(token)
+        await email_provider.send(to=user.email, subject=subject, html=html)
+    return MessageResponse(message="Verification email sent")
+
+
+@router.post("/change-password", response_model=MessageResponse)
+async def change_password(
+    body: ChangePasswordRequest,
+    user: User = Depends(get_current_user),
+    auth_service: AuthService = Depends(get_service(AuthService)),
+):
+    try:
+        await auth_service.change_password(user.id, body.current_password, body.new_password)
+    except InvalidCredentialsError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return MessageResponse(message="Password changed successfully")
 
 
 def _request_meta(request: Request) -> dict:

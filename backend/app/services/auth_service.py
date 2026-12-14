@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+from uuid import uuid4
 
 from app.config.constants import UserRole, DEFAULT_PERMISSIONS
 from app.config.settings import settings
@@ -18,6 +19,7 @@ from app.infrastructure.auth.jwt import (
     verify_refresh_token,
 )
 from app.infrastructure.auth.refresh_store import refresh_token_store
+from app.infrastructure.auth.token_store import token_store
 from app.infrastructure.auth.password import hash_password, verify_password
 from app.infrastructure.log.audit import create_audit_log
 from app.infrastructure.database.mongo_repositories.user_repo import MongoUserRepository
@@ -91,8 +93,31 @@ class AuthService:
         if not user:
             raise InvalidCredentialsError("Invalid email or password")
 
+        if user.locked_until and user.locked_until.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc):
+            remaining = (user.locked_until.replace(tzinfo=timezone.utc) - datetime.now(timezone.utc)).seconds // 60 + 1
+            raise InvalidCredentialsError(f"Account locked due to too many failed attempts. Try again in {remaining} minutes.")
+
         if not verify_password(password, user.password_hash):
+            user.failed_login_attempts += 1
+            if user.failed_login_attempts >= settings.ACCOUNT_LOCKOUT_ATTEMPTS:
+                user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCOUNT_LOCKOUT_MINUTES)
+                user.failed_login_attempts = 0
+                await self.user_repo.update(user)
+                await create_audit_log(
+                    organization_id=user.organization_id,
+                    user_id=user.id,
+                    action="auth.locked",
+                    resource_type="user",
+                    resource_id=user.id,
+                )
+                raise InvalidCredentialsError(f"Account locked due to too many failed attempts. Try again in {settings.ACCOUNT_LOCKOUT_MINUTES} minutes.")
+            await self.user_repo.update(user)
             raise InvalidCredentialsError("Invalid email or password")
+
+        if user.failed_login_attempts > 0:
+            user.failed_login_attempts = 0
+            user.locked_until = None
+            await self.user_repo.update(user)
 
         if user.status != "active":
             raise InvalidCredentialsError("Account is inactive")
@@ -163,3 +188,85 @@ class AuthService:
 
     async def get_current_user(self, user_id: str) -> Optional[User]:
         return await self.user_repo.get_by_id(user_id)
+
+    async def request_password_reset(self, email: str) -> Optional[str]:
+        user = await self.user_repo.get_by_email(email)
+        if not user:
+            return None
+        token = uuid4().hex + uuid4().hex
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES)
+        await token_store.store(user.id, token, "password_reset", expires_at)
+        await create_audit_log(
+            organization_id=user.organization_id,
+            user_id=user.id,
+            action="auth.password_reset_request",
+            resource_type="user",
+            resource_id=user.id,
+        )
+        return token
+
+    async def reset_password(self, token: str, new_password: str) -> bool:
+        user_id = await token_store.verify_and_consume(token, "password_reset")
+        if not user_id:
+            return False
+        user = await self.user_repo.get_by_id(user_id)
+        if not user:
+            return False
+        user.password_hash = hash_password(new_password)
+        user.failed_login_attempts = 0
+        user.locked_until = None
+        user.updated_at = datetime.now(timezone.utc)
+        await self.user_repo.update(user)
+        await refresh_token_store.revoke_all_for_user(user_id)
+        await create_audit_log(
+            organization_id=user.organization_id,
+            user_id=user.id,
+            action="auth.password_reset",
+            resource_type="user",
+            resource_id=user.id,
+        )
+        return True
+
+    async def request_email_verification(self, user_id: str) -> Optional[str]:
+        user = await self.user_repo.get_by_id(user_id)
+        if not user or user.email_verified:
+            return None
+        token = uuid4().hex + uuid4().hex
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.EMAIL_VERIFICATION_TOKEN_EXPIRE_MINUTES)
+        await token_store.store(user.id, token, "email_verification", expires_at)
+        return token
+
+    async def verify_email(self, token: str) -> bool:
+        user_id = await token_store.verify_and_consume(token, "email_verification")
+        if not user_id:
+            return False
+        user = await self.user_repo.get_by_id(user_id)
+        if not user:
+            return False
+        user.email_verified = True
+        user.updated_at = datetime.now(timezone.utc)
+        await self.user_repo.update(user)
+        await create_audit_log(
+            organization_id=user.organization_id,
+            user_id=user.id,
+            action="auth.email_verified",
+            resource_type="user",
+            resource_id=user.id,
+        )
+        return True
+
+    async def change_password(self, user_id: str, current_password: str, new_password: str) -> None:
+        user = await self.user_repo.get_by_id(user_id)
+        if not user or not verify_password(current_password, user.password_hash):
+            raise InvalidCredentialsError("Current password is incorrect")
+        user.password_hash = hash_password(new_password)
+        user.updated_at = datetime.now(timezone.utc)
+        await self.user_repo.update(user)
+        await refresh_token_store.revoke_all_for_user(user_id)
+        await create_audit_log(
+            organization_id=user.organization_id,
+            user_id=user.id,
+            action="auth.password_changed",
+            resource_type="user",
+            resource_id=user.id,
+        )

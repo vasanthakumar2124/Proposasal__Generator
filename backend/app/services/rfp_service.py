@@ -125,6 +125,32 @@ def build_compliance_matrix(extraction: dict) -> dict:
     }
 
 
+def compile_rfp_brief(extraction: dict) -> str:
+    """Flatten an RFP extraction into a compact brief for generation input."""
+    lines = []
+    if extraction.get("title"):
+        lines.append(f"RFP: {extraction['title']}")
+    reqs = extraction.get("key_requirements") or []
+    if reqs:
+        lines.append("Key requirements:")
+        for r in reqs[:40]:
+            mandatory = "(mandatory)" if r.get("mandatory") else ""
+            lines.append(f"- {r.get('description', '')} {mandatory}".strip())
+    clauses = extraction.get("compliance_clauses") or []
+    if clauses:
+        lines.append("Compliance clauses:")
+        for c in clauses[:20]:
+            lines.append(f"- {c.get('clause', '')}")
+    deadlines = extraction.get("deadlines") or []
+    if deadlines:
+        lines.append("Deadlines:")
+        for d in deadlines[:10]:
+            lines.append(f"- {d.get('name', '')}: {d.get('date', '')} (mandatory={d.get('mandatory', False)})")
+    if extraction.get("submission_notes"):
+        lines.append("Submission notes: " + "; ".join(str(n) for n in extraction["submission_notes"][:5]))
+    return "\n".join(lines)
+
+
 def extract_text_from_file(path: Path, ext: str) -> str:
     if ext == ".pdf":
         docs = load_pdf(str(path))

@@ -1,17 +1,26 @@
 import { useState } from 'react'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { billingApi } from '../api/billing'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
-import { Check, Loader2, CreditCard, ArrowRight, Gauge, Zap, Coins, FileText } from 'lucide-react'
+import { Check, Loader2, CreditCard, Gauge, Zap, Coins, FileText, AlertCircle, Clock } from 'lucide-react'
 
 const PLAN_FEATURES: Record<string, string[]> = {
   free: ['3 proposals/month', 'HTML exports', 'Basic templates', 'Community support'],
   starter: ['20 proposals/month', 'HTML + PDF exports', 'All templates', 'Email support'],
   professional: ['100 proposals/month', 'All export formats', 'Priority support', 'Advanced analytics', 'Custom branding'],
   enterprise: ['Unlimited proposals', 'All export formats', 'API access', 'Dedicated support', 'Custom branding', 'SSO', 'SLA guarantee'],
+}
+
+const STATUS_LABELS: Record<string, { label: string; color: string }> = {
+  active: { label: 'Active', color: 'bg-green-100 text-green-800' },
+  past_due: { label: 'Past Due', color: 'bg-amber-100 text-amber-800' },
+  canceled: { label: 'Canceled', color: 'bg-red-100 text-red-800' },
+  trialing: { label: 'Trialing', color: 'bg-blue-100 text-blue-800' },
+  unpaid: { label: 'Unpaid', color: 'bg-red-100 text-red-800' },
+  incomplete: { label: 'Pending', color: 'bg-gray-100 text-gray-800' },
 }
 
 function PlanCard({
@@ -86,6 +95,7 @@ function PlanCard({
 export default function BillingPage() {
   const [interval, setInterval] = useState<'month' | 'year'>('month')
   const [pendingPlan, setPendingPlan] = useState<string | null>(null)
+  const queryClient = useQueryClient()
 
   const { data: plansData } = useQuery({
     queryKey: ['billing-plans'],
@@ -111,8 +121,16 @@ export default function BillingPage() {
     onSettled: () => setPendingPlan(null),
   })
 
+  const cancelMutation = useMutation({
+    mutationFn: () => billingApi.cancelSubscription(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['subscription'] }),
+  })
+
   const plans = plansData?.data?.plans || plansData?.data?.data?.plans || []
   const subscription = subData?.data?.plan_id || subData?.data?.data?.plan_id || 'free'
+  const subStatus = subData?.data?.status || subData?.data?.data?.status || 'active'
+  const cancelAtEnd = subData?.data?.cancel_at_period_end || subData?.data?.data?.cancel_at_period_end || false
+  const periodEnd = subData?.data?.current_period_end || subData?.data?.data?.current_period_end
 
   const usage = usageData?.data?.usage || {}
   const usageLimits = usageData?.data?.limits || {}
@@ -120,6 +138,9 @@ export default function BillingPage() {
   const proposalLimit = usageLimits?.proposals_per_month ?? 0
   const proposalsUsed = usage?.proposals_generated ?? 0
   const usagePct = proposalLimit > 0 ? Math.min(100, Math.round((proposalsUsed / proposalLimit) * 100)) : 0
+
+  const statusInfo = STATUS_LABELS[subStatus]
+  const isPaidPlan = subscription !== 'free'
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -135,6 +156,58 @@ export default function BillingPage() {
           <CreditCard className="h-4 w-4 mr-2" /> Billing Portal
         </Button>
       </div>
+
+      {statusInfo && isPaidPlan && (
+        <Card>
+          <CardContent className="py-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className={`px-3 py-1 rounded-full text-sm font-medium ${statusInfo.color}`}>
+                  {statusInfo.label}
+                </div>
+                <span className="text-sm text-gray-600">
+                  {subscription.charAt(0).toUpperCase() + subscription.slice(1)} Plan
+                </span>
+              </div>
+              <div className="flex items-center gap-4">
+                {cancelAtEnd && periodEnd && (
+                  <div className="flex items-center gap-2 text-sm text-amber-600">
+                    <Clock className="h-4 w-4" />
+                    Cancels {new Date(periodEnd).toLocaleDateString()}
+                  </div>
+                )}
+                {isPaidPlan && subStatus === 'active' && !cancelAtEnd && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-red-600 hover:text-red-700"
+                    disabled={cancelMutation.isPending}
+                    onClick={() => {
+                      if (window.confirm('Cancel your subscription? You will retain access until the end of the billing period.')) {
+                        cancelMutation.mutate()
+                      }
+                    }}
+                  >
+                    {cancelMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
+                    Cancel Subscription
+                  </Button>
+                )}
+              </div>
+            </div>
+            {subStatus === 'past_due' && (
+              <div className="mt-3 flex items-center gap-2 text-sm text-amber-600 bg-amber-50 rounded-md p-3">
+                <AlertCircle className="h-4 w-4" />
+                Your last payment failed. Please update your payment method in the Billing Portal.
+              </div>
+            )}
+            {cancelMutation.isSuccess && (
+              <div className="mt-3 text-sm text-green-600 bg-green-50 rounded-md p-3">
+                Subscription will be canceled at the end of the billing period.
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

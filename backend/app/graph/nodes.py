@@ -239,6 +239,18 @@ def _merge_system_sections(final: dict, business_context: dict, state: ProposalS
 def finalizer_node(state: ProposalState) -> ProposalState:
     logger.info("Finalizing proposal output")
     draft = state.get("proposal_draft", {})
+    # Guard: skip finalization when draft is empty or errored — building a
+    # final proposal from garbage would mask the underlying failure.
+    if not isinstance(draft, dict) or not draft or draft.get("_parse_error"):
+        logger.warning(
+            "Skipping finalizer: proposal_draft is %s",
+            "empty" if not draft else f"errored ({draft.get('_parse_error')})",
+        )
+        state["error"] = state.get("error") or (
+            f"Finalization skipped: draft is "
+            + ("empty" if not draft else f"errored ({draft.get('_parse_error')})")
+        )
+        return state
     review = state.get("review", {})
     business_context = state.get("business_context", {}) or {}
 
@@ -312,7 +324,9 @@ def rag_node(state: ProposalState) -> ProposalState:
 
     try:
         from app.rag import qdrant_service
+        from app.rag.ingest import ingest_pipeline
         qdrant_service.initialize()
+        ingest_pipeline.seed_default_knowledge()
         rag_chunks = []
         case_study_chunks = []
         past_win_chunks = []
@@ -332,8 +346,8 @@ def rag_node(state: ProposalState) -> ProposalState:
                         rag_chunks.append(r.content)
                         if coll == "case_studies":
                             case_study_chunks.append(r.content)
-                except Exception:
-                    continue
+                except Exception as e:
+                    logger.warning("RAG search failed for collection %s: %s", coll, e)
             # Past-wins grounding: the org's own won proposals, scoped to the
             # current client. Payload filter keeps other clients' material out
             # of context entirely (first line of the cross-client leak defense).
@@ -355,8 +369,8 @@ def rag_node(state: ProposalState) -> ProposalState:
                         org_id=org_id,
                     ):
                         past_win_chunks.append(r.content)
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.warning("Past-wins RAG search failed: %s", e)
             # Past wins get retrieval priority: prepended so they anchor the
             # RAG context before generic knowledge.
             rag_chunks = past_win_chunks + rag_chunks
@@ -388,6 +402,17 @@ def writer_node(state: ProposalState) -> ProposalState:
 
 def reviewer_node(state: ProposalState) -> ProposalState:
     logger.info("Running proposal reviewer agent")
+    draft = state.get("proposal_draft") or {}
+    # Guard: skip review when the draft is empty or has parse errors —
+    # reviewing broken content wastes an LLM call and can produce misleading
+    # "improvements" on top of garbage.
+    if not isinstance(draft, dict) or not draft or draft.get("_parse_error"):
+        logger.warning(
+            "Skipping reviewer: proposal_draft is %s",
+            "empty" if not draft else f"errored ({draft.get('_parse_error')})",
+        )
+        state["review"] = {"skipped": True, "reason": "empty_or_errored_draft"}
+        return state
     try:
         state = reviewer_agent.run(state)
     except Exception as e:
@@ -406,6 +431,17 @@ def rubric_node(state: ProposalState) -> ProposalState:
 
     logger.info("Running rubric check on finalized proposal")
     document = state.get("final_proposal") or state.get("proposal_draft") or {}
+
+    # Guard: skip rubric when the draft is empty or errored — checking
+    # garbage produces misleading failures and wastes retries.
+    if not isinstance(document, dict) or not document or document.get("_parse_error"):
+        logger.warning(
+            "Skipping rubric check: document is %s",
+            "empty" if not document else f"errored ({document.get('_parse_error')})",
+        )
+        state["rubric_result"] = {"passed": True, "skipped": True, "reason": "empty_or_errored_draft"}
+        state["rubric_issues"] = []
+        return state
 
     business_context = state.get("business_context") or {}
     leak_markers = state.get("leak_block_markers") or []
@@ -440,6 +476,15 @@ def rubric_node(state: ProposalState) -> ProposalState:
     }
     state["rubric_issues"] = issues
     state["rubric_retries"] = (state.get("rubric_retries") or 0) + 1
+
+    # When retries are exhausted and the rubric still hasn't passed, mark the
+    # proposal as failed so run_and_finalize() sets status="error" instead of
+    # "draft" (which would present broken content to the user).
+    if not result.passed and state["rubric_retries"] >= MAX_RUBRIC_RETRIES:
+        state["error"] = (
+            f"Rubric check failed after {state['rubric_retries']} attempts: "
+            + "; ".join(issues[:3])
+        )
 
     logger.info("Rubric result: passed=%s retries=%d %s", result.passed, state["rubric_retries"], result)
     return state

@@ -1,24 +1,33 @@
 import json
 import logging
+import re
+import time
 
 from app.agents.base import BaseAgent
+from app.agents.context_packager import build_batch_context, maybe_split_batch
+from app.config.settings import settings
 from app.llm.prompts import WRITER_SYSTEM_PROMPT, WRITER_BATCHES, build_writer_template
-from app.llm.tokenizer import estimate_tokens, truncate_to_max_tokens
+from app.llm.tokenizer import estimate_tokens
 
 logger = logging.getLogger("proposalcraft.agents.writer")
 
-# Groq free tier TPM limit means total tokens per minute are capped. The writer
-# now runs in 2-3 batched calls, so this cap is per-batch input, and the
-# business context is pre-filtered to only the fields relevant for grounding
-# (module/stack/pricing/timeline/team/roi/risk numbers) instead of truncating
-# indiscriminately.
-MAX_PROMPT_TOKENS = 3500
+# Token budget per writer batch.  Driven by the configurable setting; the
+# constant is kept as a fallback default if the setting is somehow unset.
+MAX_PROMPT_TOKENS = getattr(settings, "WRITER_TARGET_INPUT_TOKENS", 5000)
+
+# Writer-owned sections, used to decide whether a rubric retry can actually
+# help (sections owned by the finalizer, e.g. about_company, never get fixed by
+# re-running the writer).
+WRITER_SECTIONS = {s for batch in WRITER_BATCHES for s in batch}
+
+# Space out the batched writer calls so they don't all land inside Groq's
+# per-minute TPM window and trigger 429 throttling.
+WRITER_BATCH_PACING_SECONDS = 4
 
 # Keys of business_context the writer actually needs for grounding. Everything
 # else (diagram SVGs, template config, raw engine internals) is dropped to keep
-# each batch's prompt small and focused. Ordered by importance: when the prompt
-# budget forces truncation, truncate_to_max_tokens cuts from the END of the
-# serialized JSON, so the grounding-critical numbers must come first.
+# each batch's prompt small and focused.  Kept for backward-compatible
+# pre-filtering before the context packager handles per-batch selection.
 WRITER_CONTEXT_ALLOWLIST = [
     "module_data",
     "feature_data",
@@ -52,46 +61,96 @@ def _format_rubric_issues(rubric_issues: list) -> str:
     )
 
 
+def extract_flagged_sections(rubric_issues: list) -> set:
+    """Pull the section names out of rubric finding messages, e.g.
+    "Missing sections: ['conclusion']" -> {'conclusion'}."""
+    names: set = set()
+    for issue in rubric_issues or []:
+        names.update(re.findall(r"['\"]([A-Za-z_]+)['\"]", str(issue)))
+    return names
+
+
+def batches_to_rerun(rubric_issues: list) -> list | None:
+    """Which writer batches need regenerating given the rubric findings.
+
+    Returns None when nothing writer-owned was flagged, meaning the caller
+    should not re-run the writer at all."""
+    flagged = extract_flagged_sections(rubric_issues)
+    if not flagged & WRITER_SECTIONS:
+        return None
+    return [batch for batch in WRITER_BATCHES if flagged & set(batch)]
+
+
 class WriterAgent(BaseAgent):
     name = "writer_agent"
 
     def run(self, state: dict) -> dict:
         requirements = state.get("requirements", {}) or {}
         business_context = _filter_business_context(state.get("business_context", {}) or {})
+        company_profile = state.get("company_profile") or None
         rubric_issues = state.get("rubric_issues") or []
         retry_count = state.get("rubric_retries", 0) or 0
 
+        # Compute the data budget once, accounting for template overhead.
+        # This is used by both maybe_split_batch (to decide whether to split)
+        # and _run_batch (to truncate context).
+        #
+        # The 0.75 multiplier balances Groq's 8K TPM limit against proposal
+        # quality: with a 1666-token prefix, data_budget = 3750 - 1666 = 2084
+        # tokens of context — enough for meaningful RFP grounding while staying
+        # safely under Groq's per-request and rate limits.
+        effective_budget = int(MAX_PROMPT_TOKENS * 0.75)
+        sample_prefix = f"{WRITER_SYSTEM_PROMPT}\n\n{build_writer_template(WRITER_BATCHES[0])}"
+        sample_prefix_tokens = estimate_tokens(sample_prefix)
+        data_budget = max(0, effective_budget - sample_prefix_tokens)
+        logger.info(
+            "Writer data budget: effective=%d, prefix=%d, data_budget=%d",
+            effective_budget, sample_prefix_tokens, data_budget,
+        )
+
+        # On a rubric retry, only regenerate the batches whose sections were
+        # flagged; keep the rest of the existing draft verbatim.
+        batch_plan = WRITER_BATCHES
         if retry_count:
-            logger.info("Writer retry #%d with rubric findings: %s", retry_count, rubric_issues)
-
-        try:
-            req_json = json.dumps(requirements, indent=2)
-            ctx_json = json.dumps(business_context, indent=2)
-        except (TypeError, ValueError) as e:
-            logger.error("Writer could not serialize context: %s", e)
-            return {
-                **state,
-                "proposal_draft": {
-                    "_parse_error": "Could not serialize context",
-                    "raw_response": str(e),
-                },
-            }
-
-        draft = {}
-        errors = []
-        for batch_keys in WRITER_BATCHES:
-            result = self._run_batch(
-                batch_keys,
-                requirements,
-                req_json,
-                ctx_json,
-                rubric_issues,
+            selected = batches_to_rerun(rubric_issues)
+            if selected is None:
+                logger.info(
+                    "No writer-owned sections flagged; keeping existing draft "
+                    "(%s)", rubric_issues,
+                )
+                return state
+            logger.info(
+                "Writer retry #%d with rubric findings: %s — rerunning batches %s",
+                retry_count, rubric_issues,
+                ["/".join(b) for b in selected],
             )
-            if "_parse_error" in result:
-                errors.append(f"{','.join(batch_keys)}: {result['_parse_error']}")
-                logger.error("Writer batch %s failed: %s", batch_keys, result["_parse_error"])
-                continue
-            draft.update(result)
+            batch_plan = selected
+
+        draft = dict(state.get("proposal_draft", {}) or {})
+        errors = []
+        for i, batch_keys in enumerate(batch_plan):
+            # Check if this batch needs to be split due to token budget.
+            sub_batches = maybe_split_batch(
+                batch_keys, requirements, business_context, data_budget,
+                company_profile=company_profile,
+            )
+
+            for sub_keys, context_payload in sub_batches:
+                if i > 0 and WRITER_BATCH_PACING_SECONDS:
+                    time.sleep(WRITER_BATCH_PACING_SECONDS)
+
+                result = self._run_batch(
+                    sub_keys,
+                    context_payload["requirements_json"],
+                    context_payload["business_context_json"],
+                    rubric_issues,
+                    company_profile_json=context_payload.get("company_profile_json", "{}"),
+                )
+                if "_parse_error" in result:
+                    errors.append(f"{','.join(sub_keys)}: {result['_parse_error']}")
+                    logger.error("Writer batch %s failed: %s", sub_keys, result["_parse_error"])
+                    continue
+                draft.update(result)
 
         if not draft and errors:
             return {
@@ -100,7 +159,16 @@ class WriterAgent(BaseAgent):
                     "_parse_error": "; ".join(errors),
                     "raw_response": "",
                 },
+                "error": state.get("error") or f"Writer failed: {'; '.join(errors)}",
             }
+
+        # If some batches succeeded but others failed, record the errors
+        # but still return the partial draft (better than nothing).
+        if errors:
+            logger.warning(
+                "Writer partial failure — %d/%d batches failed: %s",
+                len(errors), len(batch_plan) + len(draft), "; ".join(errors),
+            )
 
         return {
             **state,
@@ -110,46 +178,30 @@ class WriterAgent(BaseAgent):
     def _run_batch(
         self,
         batch_keys: tuple[str, ...],
-        requirements: dict,
         req_json: str,
         ctx_json: str,
         rubric_issues: list,
+        company_profile_json: str = "{}",
     ) -> dict:
         template_prefix = f"{WRITER_SYSTEM_PROMPT}\n\n{build_writer_template(batch_keys)}"
-        prefix_tokens = estimate_tokens(template_prefix)
-        data_budget = MAX_PROMPT_TOKENS - prefix_tokens
-
-        batch_req_json = req_json
-        batch_ctx_json = ctx_json
-        if data_budget > 0:
-            req_tokens = estimate_tokens(batch_req_json)
-            ctx_tokens = estimate_tokens(batch_ctx_json)
-            total_data = req_tokens + ctx_tokens
-            if total_data > data_budget:
-                # Requirements stay intact as long as possible; the business
-                # context is redundant context, so it is truncated first.
-                if ctx_tokens > req_tokens:
-                    batch_ctx_json = truncate_to_max_tokens(batch_ctx_json, data_budget - req_tokens)
-                else:
-                    batch_req_json = truncate_to_max_tokens(batch_req_json, data_budget - ctx_tokens)
 
         rubric_section = _format_rubric_issues(rubric_issues)
 
         prompt = template_prefix.format(
-            requirements_json=batch_req_json,
-            business_context_json=batch_ctx_json,
+            requirements_json=req_json,
+            business_context_json=ctx_json,
+            company_profile_json=company_profile_json,
             rubric_issues_section=rubric_section,
         )
 
-        # complexity=medium: chain is gpt-4o-mini -> llama-3.3-70b -> llama-3.1-8b,
-        # so the proposal-writing call lands on a mid-tier+ model, not the 8B
-        # instant model that "simple" would pick first.
-        result = self._llm_json(prompt, complexity="medium", max_tokens=8192)
+        estimated_input = estimate_tokens(prompt)
+        logger.info(
+            "Writer batch %s: estimated input tokens %d",
+            "/".join(batch_keys), estimated_input,
+        )
+
+        result = self._llm_json(prompt, complexity="medium", max_tokens=3072)
         if "_parse_error" in result:
-            # Batch outputs that hit the token cap or that the model emitted as
-            # freeform text (observed on the single-section conclusion batch)
-            # would otherwise silently drop whole sections from the draft. One
-            # strict re-call self-heals most of those cases.
             logger.warning(
                 "Writer batch %s parse failure (%s), retrying once with strict JSON instruction",
                 batch_keys,
@@ -161,5 +213,5 @@ class WriterAgent(BaseAgent):
                 + "valid JSON object with exactly the batch section names as top-level keys and "
                 + "exactly the listed fields. No markdown fences, no commentary, no trailing text."
             )
-            result = self._llm_json(strict_prompt, complexity="medium", max_tokens=8192)
+            result = self._llm_json(strict_prompt, complexity="medium", max_tokens=3072)
         return result

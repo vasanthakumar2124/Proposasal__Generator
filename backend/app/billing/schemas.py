@@ -25,7 +25,7 @@ class SubscriptionResponse(BaseModel):
     id: str
     organization_id: str
     plan_id: str
-    status: Literal["active", "past_due", "canceled", "trialing", "incomplete"]
+    status: Literal["active", "past_due", "canceled", "trialing", "incomplete", "unpaid"]
     current_period_start: datetime
     current_period_end: datetime
     stripe_subscription_id: str

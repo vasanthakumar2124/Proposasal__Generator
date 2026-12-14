@@ -16,12 +16,30 @@ def generate_proposal_task(
     domain: str | None = None,
     project_type: str | None = None,
     client_id: str | None = None,
+    normalized_context: dict | None = None,
 ) -> dict:
     logger.info("Task started: proposal %s (user %s)", doc_id, user_id)
     try:
-        return run_async(_generate(doc_id, client_input, org_id, user_id, domain, project_type, client_id))
+        return run_async(_generate(
+            doc_id, client_input, org_id, user_id, domain, project_type, client_id, normalized_context
+        ))
     except Exception as e:
         logger.error("Task failed for proposal %s: %s", doc_id, e, exc_info=True)
+        if self.request.retries >= self.max_retries:
+            import asyncio
+            from app.infrastructure.database.mongodb import get_database
+            try:
+                loop = asyncio.new_event_loop()
+                db = loop.run_until_complete(get_database())
+                loop.run_until_complete(
+                    db.generated_proposals.update_one(
+                        {"_id": __import__("bson").ObjectId(doc_id)},
+                        {"$set": {"status": "error", "error": str(e)}},
+                    )
+                )
+                loop.close()
+            except Exception as update_err:
+                logger.error("Failed to mark proposal %s as error: %s", doc_id, update_err)
         raise self.retry(exc=e, countdown=30) from e
 
 
@@ -33,6 +51,7 @@ async def _generate(
     domain: str | None,
     project_type: str | None,
     client_id: str | None = None,
+    normalized_context: dict | None = None,
 ) -> dict:
     from app.infrastructure.database.mongodb import connect_to_mongodb, ensure_indexes
     from app.services.generated_proposal_service import GeneratedProposalService
@@ -48,4 +67,5 @@ async def _generate(
         domain=domain,
         project_type=project_type,
         client_id=client_id,
+        normalized_context=normalized_context,
     )

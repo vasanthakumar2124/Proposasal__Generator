@@ -22,6 +22,9 @@ class User(BaseModel):
     auth_provider_id: str = ""
     avatar_url: str = ""
     status: str = "active"
+    email_verified: bool = False
+    failed_login_attempts: int = 0
+    locked_until: Optional[datetime] = None
     last_login: Optional[datetime] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

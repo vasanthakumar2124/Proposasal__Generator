@@ -15,6 +15,10 @@ from app.analytics.router import router as analytics_router
 from app.admin.router import router as admin_router
 from app.api.v1.activity import router as activity_router
 from app.api.v1.realtime import router as realtime_router
+from app.notifications.router import router as notifications_router
+from app.api.v1.templates import router as templates_router
+from app.api.v1.search import router as search_router
+from app.api.v1.company_profile import router as company_profile_router
 
 api_router = APIRouter(prefix="/api/v1")
 
@@ -33,3 +37,7 @@ api_router.include_router(analytics_router, prefix="/analytics", tags=["Analytic
 api_router.include_router(admin_router, prefix="/admin", tags=["Admin"])
 api_router.include_router(activity_router, prefix="/activity", tags=["Activity"])
 api_router.include_router(realtime_router, prefix="/realtime", tags=["Realtime"])
+api_router.include_router(notifications_router, prefix="/notifications", tags=["Notifications"])
+api_router.include_router(templates_router, prefix="/templates", tags=["Templates"])
+api_router.include_router(search_router, prefix="/search", tags=["Search"])
+api_router.include_router(company_profile_router, prefix="/company-profile", tags=["Company Profile"])

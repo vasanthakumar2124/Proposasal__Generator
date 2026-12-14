@@ -1,12 +1,14 @@
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useProposal } from '../hooks/useProposals'
 import { useExportProposal } from '../hooks/useExportProposal'
 import { useToast } from '../hooks/useToast'
+import { proposalsApi } from '../api/proposals'
 import { Toast } from '../components/ui/Toast'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
-import { ArrowLeft, FileText, Download, FileDown, AlertTriangle } from 'lucide-react'
+import { ArrowLeft, FileText, Download, FileDown, AlertTriangle, PenSquare, Loader2 } from 'lucide-react'
 import VersionHistory from '../components/proposal/VersionHistory'
 import StatusControl from '../components/proposal/StatusControl'
 import OutcomeControl from '../components/proposal/OutcomeControl'
@@ -67,12 +69,50 @@ function SectionRenderer({ data, depth = 0 }: { data: unknown; depth?: number })
   return null
 }
 
+function waitForGeneration(id: string, timeoutMs: number): Promise<{ status: string; error?: string } | null> {
+  return new Promise((resolve) => {
+    const token = localStorage.getItem('access_token')
+    const base = import.meta.env.VITE_API_URL || '/api/v1'
+    const es = new EventSource(`${base}/realtime/proposals/${id}/events?token=${encodeURIComponent(token || '')}`)
+    const deadline = Date.now() + timeoutMs
+    const timer = setTimeout(() => {
+      es.close()
+      resolve(null)
+    }, Math.max(0, deadline - Date.now()))
+
+    const done = (status: string, error?: string) => {
+      clearTimeout(timer)
+      es.close()
+      resolve({ status, error })
+    }
+
+    es.addEventListener('connected', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data)
+        if (data.status !== 'processing') done(data.status, data.error)
+      } catch { /* ignore */ }
+    })
+    es.addEventListener('status', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data)
+        if (data.status !== 'processing') done(data.status, data.error)
+      } catch { /* ignore */ }
+    })
+    es.onerror = () => {
+      clearTimeout(timer)
+      es.close()
+      resolve(null)
+    }
+  })
+}
+
 export default function ProposalDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { data, isLoading, error } = useProposal(id!)
   const { exportProposal, exporting, exportError, setExportError } = useExportProposal()
   const { toasts, addToast, removeToast } = useToast()
+  const [retrying, setRetrying] = useState(false)
 
   const proposal = data?.data
   const sections = proposal?.sections || {}
@@ -83,6 +123,51 @@ export default function ProposalDetail() {
       await exportProposal(id!, fmt, proposal?.title)
     } catch (err) {
       addToast((err as Error)?.message || 'Export failed')
+    }
+  }
+
+  const handleRetry = async () => {
+    if (retrying) return
+    if (!proposal?.client_input) {
+      addToast('Cannot retry: original input not available')
+      return
+    }
+    setRetrying(true)
+    try {
+      const result = await proposalsApi.generate(
+        {
+          client_input: proposal.client_input,
+          project_id: proposal.project_id ?? undefined,
+          client_id: proposal.client_id ?? undefined,
+          domain: proposal.domain ?? undefined,
+          project_type: proposal.project_type ?? undefined,
+        },
+        crypto.randomUUID(),
+      )
+      const newId = result.data._id
+      const deadline = Date.now() + 15 * 60 * 1000
+      let outcome = await waitForGeneration(newId, 15 * 60 * 1000)
+      if (!outcome) {
+        while (Date.now() < deadline) {
+          const p = await proposalsApi.get(newId)
+          const status = p.data.status
+          if (status !== 'processing') {
+            outcome = { status, error: p.data.error ?? undefined }
+            break
+          }
+          await new Promise((r) => setTimeout(r, 3000))
+        }
+      }
+      if (!outcome || outcome.status === 'processing') {
+        throw new Error('Generation timed out')
+      }
+      if (outcome.status === 'error') {
+        throw new Error(outcome.error || 'Generation failed')
+      }
+      navigate(`/proposals/${newId}`)
+    } catch (err) {
+      addToast((err as Error)?.message || 'Retry failed')
+      setRetrying(false)
     }
   }
 
@@ -109,6 +194,9 @@ export default function ProposalDetail() {
   if (isErrorProposal) {
     return (
       <div className="max-w-4xl mx-auto space-y-6">
+        {toasts.map((t) => (
+          <Toast key={t.id} id={t.id} message={t.message} type={t.type} onClose={removeToast} />
+        ))}
         <div className="flex items-center gap-3">
           <Button variant="ghost" onClick={() => navigate('/history')}>
             <ArrowLeft className="h-4 w-4 mr-2" /> Back
@@ -119,10 +207,14 @@ export default function ProposalDetail() {
           <AlertTriangle className="h-12 w-12 text-red-500 mx-auto mb-3" />
           <h2 className="text-xl font-bold text-red-700 mb-2">Generation Failed</h2>
           <p className="text-red-600 mb-4">
-            {proposal.generation_metadata?.error as string || 'The proposal could not be generated. Please try again.'}
+            {proposal.error || 'The proposal could not be generated. Please try again.'}
           </p>
-          <Button variant="outline" onClick={() => navigate('/generate')}>
-            Try Again
+          <Button variant="outline" onClick={handleRetry} disabled={retrying}>
+            {retrying ? (
+              <><Loader2 className="h-4 w-4 mr-1 animate-spin" /> Generating...</>
+            ) : (
+              'Try Again'
+            )}
           </Button>
         </div>
       </div>
@@ -161,6 +253,9 @@ export default function ProposalDetail() {
       <div className="flex flex-wrap gap-2">
         <StatusControl proposalId={id!} status={proposal.status} />
         <OutcomeControl proposalId={id!} outcome={proposal.outcome || 'pending'} />
+        <Button variant="default" size="sm" onClick={() => navigate(`/proposals/${id}/edit`)}>
+          <PenSquare className="h-4 w-4 mr-1" /> Edit
+        </Button>
         <Button variant="outline" size="sm" onClick={() => handleExport('html')} disabled={exporting === 'html'}>
           <FileText className="h-4 w-4 mr-1" /> HTML
         </Button>

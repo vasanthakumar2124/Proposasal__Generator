@@ -1,12 +1,28 @@
 import apiClient from './client'
-import type { Proposal, ProposalCreateRequest, ProposalUpdateRequest } from '../types/proposal'
+import type { Proposal, ProposalCreateRequest, ProposalUpdateRequest, GenerationStartedResponse } from '../types/proposal'
+import type { GenerateProposalInput, RequirementAnalysis } from '../types/generation'
 import type { PaginatedResponse, MessageResponse } from '../types/common'
 
+export interface ProposalListParams {
+  skip?: number
+  limit?: number
+  status?: string
+  query?: string
+  outcome?: string
+  client_id?: string
+  project_id?: string
+  sort_by?: string
+  sort_order?: 'asc' | 'desc'
+}
+
 export const proposalsApi = {
-  list: (skip = 0, limit = 100, status?: string) =>
+  list: (skip = 0, limit = 100, status?: string, extra?: Omit<ProposalListParams, 'skip' | 'limit' | 'status'>) =>
     apiClient.get<PaginatedResponse<Proposal>>('/proposals', {
-      params: { skip, limit, status },
+      params: { skip, limit, status, ...extra },
     }),
+
+  listWithParams: (params: ProposalListParams) =>
+    apiClient.get<PaginatedResponse<Proposal>>('/proposals', { params }),
 
   get: (id: string) =>
     apiClient.get<Proposal>(`/proposals/${id}`),
@@ -23,8 +39,11 @@ export const proposalsApi = {
   updateSection: (id: string, sectionName: string, content: Record<string, unknown>) =>
     apiClient.put<Proposal>(`/proposals/${id}/sections/${sectionName}`, content),
 
-  generate: (data: { client_input: string; domain?: string; project_type?: string; project_id?: string }, idempotencyKey?: string) =>
-    apiClient.post<Proposal>('/proposals/generate', data, {
+  analyzeRequirements: (data: { client_input: string; domain?: string; project_type?: string; project_id?: string }) =>
+    apiClient.post<RequirementAnalysis>('/proposals/analyze-requirements', data),
+
+  generate: (data: GenerateProposalInput, idempotencyKey?: string) =>
+    apiClient.post<GenerationStartedResponse>('/proposals/generate', data, {
       headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     }),
 

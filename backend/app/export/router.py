@@ -2,11 +2,13 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from app.export.service import export_service
 from app.export.normalize import normalize_proposal
+from app.api.deps import get_current_user
+from app.domain.entities.user import User
 
 logger = logging.getLogger("proposalcraft.export.router")
 
@@ -18,6 +20,7 @@ async def export_proposal(
     fmt: str,
     proposal: dict,
     filename: Optional[str] = Query(None),
+    user: User = Depends(get_current_user),
 ):
     if fmt not in ("html", "pdf", "docx", "pptx"):
         raise HTTPException(status_code=400, detail=f"Unsupported format: {fmt}")
@@ -41,7 +44,10 @@ async def export_proposal(
 
 
 @router.post("/all")
-async def export_all(proposal: dict):
+async def export_all(
+    proposal: dict,
+    user: User = Depends(get_current_user),
+):
     try:
         results = export_service.export_all(proposal)
         return {"exported": results}

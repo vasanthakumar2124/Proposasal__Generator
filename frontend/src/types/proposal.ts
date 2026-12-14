@@ -17,6 +17,10 @@ export interface Proposal {
   outcome_notes: string | null
   created_at: string
   updated_at: string
+  client_input?: string
+  error?: string | null
+  domain?: string | null
+  project_type?: string | null
 }
 
 export interface ProposalCreateRequest {
@@ -29,4 +33,22 @@ export interface ProposalCreateRequest {
 export interface ProposalUpdateRequest {
   title?: string
   status?: string
+}
+
+export interface GenerationStartedResponse {
+  _id: string
+  status: string
+  title: string
+  error: string | null
+  proposal_id: string
+  client_input: string
+  project_id: string | null
+  client_id: string | null
+  organization_id: string
+  created_by: string
+  version: number
+  ai_generated: boolean
+  generation_metadata: Record<string, unknown>
+  created_at: string
+  updated_at: string
 }

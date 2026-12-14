@@ -20,6 +20,7 @@ class Proposal(BaseModel):
     status: ProposalStatus = ProposalStatus.DRAFT
     title: str
     sections: dict = Field(default_factory=dict)
+    document: dict = Field(default_factory=dict)
     ai_generated: bool = False
     generation_metadata: dict = Field(default_factory=dict)
     created_by: str

@@ -19,4 +19,19 @@ export const authApi = {
 
   logout: () =>
     apiClient.post<{ message: string }>('/auth/logout'),
+
+  forgotPassword: (email: string) =>
+    apiClient.post<{ message: string }>('/auth/forgot-password', { email }),
+
+  resetPassword: (token: string, password: string) =>
+    apiClient.post<{ message: string }>('/auth/reset-password', { token, password }),
+
+  verifyEmail: (token: string) =>
+    apiClient.post<{ message: string }>('/auth/verify-email', null, { params: { token } }),
+
+  resendVerification: () =>
+    apiClient.post<{ message: string }>('/auth/resend-verification'),
+
+  changePassword: (current_password: string, new_password: string) =>
+    apiClient.post<{ message: string }>('/auth/change-password', { current_password, new_password }),
 }

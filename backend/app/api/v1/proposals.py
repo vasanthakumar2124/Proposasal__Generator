@@ -2,17 +2,30 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from typing import Optional
 
 logger = logging.getLogger("proposalcraft.proposals_router")
 
+from app.schemas.ai_edit import AIEditRequest, AIEditResponse
+from app.schemas.document_api import (
+    DocumentResponse,
+    DocumentUpdateRequest,
+    ReorderRequest,
+    SectionPatchRequest,
+)
+from app.schemas.generation_context import RequirementAnalysisRequest, RequirementAnalysisResponse
 from app.schemas.proposal import ProposalCreateRequest, ProposalUpdateRequest, ProposalResponse
 from app.schemas.common import PaginatedResponse, MessageResponse
+from app.services.ai_edit_service import ai_edit_service
+from app.services.generation_context_service import analyze_manual, assert_generation_allowed
+from app.services.organization_service import OrganizationService
 from app.services.proposal_service import ProposalService
 from app.services.generated_proposal_service import GeneratedProposalService
 from app.export.service import export_service
 from app.export.normalize import normalize_proposal
+from app.render.normalizer import build_render_model_from_payload
+from app.render.pipeline import render_preview_html
 from app.infrastructure.di.container import get_service
 from app.middleware.tenant_context import TenantContext, get_tenant_context, ensure_tenant_access
 from app.workers.tasks import generate_proposal_task
@@ -35,12 +48,50 @@ async def create_proposal(
 async def list_proposals(
     skip: int = 0, limit: int = 100,
     status: Optional[str] = Query(None),
+    query: Optional[str] = Query(None),
+    outcome: Optional[str] = Query(None),
+    client_id: Optional[str] = Query(None),
+    project_id: Optional[str] = Query(None),
+    sort_by: str = Query("created_at"),
+    sort_order: str = Query("desc"),
     ctx: TenantContext = Depends(get_tenant_context("proposal:read")),
     svc: ProposalService = Depends(get_service(ProposalService)),
 ):
-    proposals = await svc.list_proposals(ctx.organization_id, skip=skip, limit=limit, status=status)
+    proposals = await svc.list_proposals(
+        ctx.organization_id,
+        skip=skip,
+        limit=limit,
+        status=status,
+        query=query,
+        outcome=outcome,
+        client_id=client_id,
+        project_id=project_id,
+        sort_by=sort_by,
+        sort_order=sort_order,
+    )
+    total = await svc.count_proposals(
+        ctx.organization_id,
+        status=status,
+        query=query,
+        outcome=outcome,
+        client_id=client_id,
+        project_id=project_id,
+    )
     items = [ProposalResponse(**p.model_dump(by_alias=True)) for p in proposals]
-    return PaginatedResponse(items=items, total=len(items), skip=skip, limit=limit)
+    return PaginatedResponse(items=items, total=total, skip=skip, limit=limit)
+
+
+@router.post("/analyze-requirements", response_model=RequirementAnalysisResponse)
+async def analyze_requirements_endpoint(
+    body: RequirementAnalysisRequest,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:create")),
+):
+    return analyze_manual(
+        client_input=body.client_input,
+        domain=body.domain,
+        project_type=body.project_type,
+        project_id=body.project_id,
+    )
 
 
 @router.get("/{proposal_id}", response_model=ProposalResponse)
@@ -157,6 +208,10 @@ async def generate_proposal(
     svc: GeneratedProposalService = Depends(get_service(GeneratedProposalService)),
 ):
     org_id = ctx.organization_id
+    normalized_context = body.get("normalized_context")
+    blocking = assert_generation_allowed(normalized_context)
+    if blocking:
+        raise HTTPException(status_code=422, detail="; ".join(blocking))
     await enforce_proposal_limit(org_id)
     doc = await svc.start_generation(
         client_input=body.get("client_input", ""),
@@ -166,6 +221,8 @@ async def generate_proposal(
         user_id=ctx.user.id,
         idempotency_key=idempotency_key,
         project_id=body.get("project_id"),
+        client_id=body.get("client_id"),
+        normalized_context=normalized_context,
     )
     try:
         generate_proposal_task.delay(
@@ -175,6 +232,8 @@ async def generate_proposal(
             ctx.user.id,
             body.get("domain"),
             body.get("project_type"),
+            body.get("client_id"),
+            normalized_context,
         )
         logger.info("Proposal %s enqueued to celery", doc["_id"])
     except Exception as e:
@@ -201,3 +260,111 @@ async def update_section(
         return ProposalResponse(**proposal.model_dump(by_alias=True))
     except Exception as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.get("/{proposal_id}/document", response_model=DocumentResponse)
+async def get_proposal_document(
+    proposal_id: str,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:read")),
+    svc: ProposalService = Depends(get_service(ProposalService)),
+):
+    payload = await svc.get_document(proposal_id, ctx.organization_id)
+    return DocumentResponse(**payload)
+
+
+@router.put("/{proposal_id}/document", response_model=DocumentResponse)
+async def update_proposal_document(
+    proposal_id: str,
+    body: DocumentUpdateRequest,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
+    svc: ProposalService = Depends(get_service(ProposalService)),
+):
+    patch_doc, new_title = body.to_patch()
+    await svc.save_document(
+        proposal_id,
+        ctx.organization_id,
+        {"document": patch_doc, "title": new_title},
+        ctx.user.id,
+    )
+    payload = await svc.get_document(proposal_id, ctx.organization_id)
+    return DocumentResponse(**payload)
+
+
+@router.patch("/{proposal_id}/document/sections/{section_id}", response_model=DocumentResponse)
+async def patch_proposal_document_section(
+    proposal_id: str,
+    section_id: str,
+    body: SectionPatchRequest,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
+    svc: ProposalService = Depends(get_service(ProposalService)),
+):
+    patch = body.model_dump(exclude_unset=True)
+    await svc.patch_section(proposal_id, ctx.organization_id, section_id, patch, ctx.user.id)
+    payload = await svc.get_document(proposal_id, ctx.organization_id)
+    return DocumentResponse(**payload)
+
+
+@router.put("/{proposal_id}/document/section-order", response_model=DocumentResponse)
+async def reorder_proposal_document_sections(
+    proposal_id: str,
+    body: ReorderRequest,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
+    svc: ProposalService = Depends(get_service(ProposalService)),
+):
+    await svc.reorder_sections(proposal_id, ctx.organization_id, body.order, ctx.user.id)
+    payload = await svc.get_document(proposal_id, ctx.organization_id)
+    return DocumentResponse(**payload)
+
+
+@router.get("/{proposal_id}/preview", response_class=HTMLResponse)
+async def preview_proposal_document(
+    proposal_id: str,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:read")),
+    svc: ProposalService = Depends(get_service(ProposalService)),
+    org_svc: OrganizationService = Depends(get_service(OrganizationService)),
+):
+    payload = await svc.get_document(proposal_id, ctx.organization_id)
+    org_branding = None
+    try:
+        org = await org_svc.get_organization(ctx.organization_id)
+        org_branding = org.branding.model_dump() if hasattr(org, "branding") and org.branding else None
+    except Exception:
+        pass
+    render_model = build_render_model_from_payload(payload, org_branding=org_branding)
+    html = render_preview_html(render_model)
+    return HTMLResponse(content=html)
+
+
+@router.post("/{proposal_id}/sections/{section_id}/ai-edit", response_model=AIEditResponse)
+async def ai_edit_proposal_section(
+    proposal_id: str,
+    section_id: str,
+    body: AIEditRequest,
+    ctx: TenantContext = Depends(get_tenant_context("proposal:update")),
+    svc: ProposalService = Depends(get_service(ProposalService)),
+):
+    payload = await svc.get_document(proposal_id, ctx.organization_id)
+    sections = payload.get("sections") or {}
+    if section_id not in sections:
+        raise HTTPException(status_code=404, detail=f"Section '{section_id}' not found")
+
+    raw_section = sections[section_id]
+    if body.selected_text:
+        content_to_edit = body.selected_text
+    elif body.field_key and isinstance(raw_section, dict):
+        field_val = raw_section.get(body.field_key, "")
+        content_to_edit = str(field_val) if field_val is not None else ""
+    elif isinstance(raw_section, str):
+        content_to_edit = raw_section
+    else:
+        import json as _json
+        content_to_edit = _json.dumps(raw_section, indent=2, default=str)
+
+    section_label = section_id.replace("_", " ").title()
+    return await ai_edit_service.edit_content(
+        operation=body.operation,
+        content=content_to_edit,
+        section_label=section_label,
+        field_key=body.field_key,
+        instruction=body.instruction,
+    )

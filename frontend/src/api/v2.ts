@@ -1,5 +1,6 @@
 import { createApiClient } from './client'
 import type { Project, ProjectHub, ProjectHubUpdate, RfpDocument } from '../types/project'
+import type { NormalizedGenerationContext, RfpAnalysis } from '../types/generation'
 
 const v2Client = createApiClient('/api/v2')
 
@@ -7,6 +8,7 @@ export interface GenerateForProjectInput {
   client_input: string
   domain?: string
   project_type?: string
+  normalized_context?: NormalizedGenerationContext
 }
 
 export const projectHubApi = {
@@ -29,6 +31,8 @@ export const rfpApi = {
   },
   getLatest: (projectId: string) => v2Client.get<RfpDocument>(`/projects/${projectId}/rfp`),
   list: (projectId: string) => v2Client.get<RfpDocument[]>(`/projects/${projectId}/rfps`),
+  analyze: (projectId: string, rfpId?: string) =>
+    v2Client.post<RfpAnalysis>(`/projects/${projectId}/analyze-rfp`, { rfp_id: rfpId }),
   delete: (projectId: string, rfpId: string) =>
     v2Client.delete<{ deleted: boolean }>(`/projects/${projectId}/rfps/${rfpId}`),
 }
@@ -94,6 +98,7 @@ export interface PublicShareView {
   sections: Record<string, unknown>
   status: string
   version: number
+  rendered_html?: string
 }
 
 export const proposalCollabApi = {

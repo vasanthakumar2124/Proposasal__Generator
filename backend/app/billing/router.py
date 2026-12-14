@@ -1,6 +1,7 @@
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 
 from app.billing.schemas import PLANS, CheckoutRequest, CheckoutResponse, BillingPortalRequest
 from app.billing.service import stripe_service
@@ -13,9 +14,20 @@ logger = logging.getLogger("proposalcraft.billing.router")
 router = APIRouter()
 
 
+class ChangePlanRequest(BaseModel):
+    plan_id: str
+    interval: str = "month"
+
+
 @router.get("/plans")
 async def list_plans():
     return {"plans": PLANS}
+
+
+@router.get("/config")
+async def get_billing_config():
+    key = await stripe_service.get_publishable_key()
+    return {"publishable_key": key, "stripe_configured": bool(key)}
 
 
 @router.post("/checkout", response_model=CheckoutResponse)
@@ -30,9 +42,11 @@ async def create_checkout(
             org_id=ctx.organization_id,
             return_url=body.return_url,
         )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error("Checkout failed: %s", e, exc_info=True)
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail="Checkout session creation failed")
 
 
 @router.get("/subscription")
@@ -45,12 +59,35 @@ async def get_subscription(
     return sub
 
 
+@router.post("/change-plan")
+async def change_plan(
+    body: ChangePlanRequest,
+    ctx: TenantContext = Depends(get_tenant_context("billing:update")),
+):
+    try:
+        result = await stripe_service.change_plan(
+            org_id=ctx.organization_id,
+            new_plan_id=body.plan_id,
+            interval=body.interval,
+        )
+        if result:
+            return result
+        return {"message": "Plan change initiated. Your subscription will update shortly."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error("Plan change failed: %s", e, exc_info=True)
+        raise HTTPException(status_code=400, detail="Plan change failed")
+
+
 @router.post("/cancel")
 async def cancel_subscription(
     ctx: TenantContext = Depends(get_tenant_context("billing:update")),
 ):
     cancelled = await stripe_service.cancel_subscription(ctx.organization_id)
-    return {"cancelled": cancelled}
+    if not cancelled:
+        raise HTTPException(status_code=400, detail="No active subscription to cancel")
+    return {"cancelled": True, "message": "Subscription will be cancelled at the end of the billing period"}
 
 
 @router.post("/portal")
@@ -61,9 +98,11 @@ async def billing_portal(
     try:
         url = await stripe_service.create_billing_portal(ctx.organization_id, body.return_url)
         return {"url": url}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error("Portal failed: %s", e)
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail="Billing portal creation failed")
 
 
 @router.get("/usage")

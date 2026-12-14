@@ -1,13 +1,36 @@
 import logging
 
-from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile, File
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, UploadFile, File
 
 from app.billing.limits import enforce_proposal_limit
+from app.commercial.engine import run_commercial_analysis
 from app.infrastructure.database.mongodb import get_database
 from app.infrastructure.di.container import get_service
+from app.intelligence.gaps import NICE_TO_HAVE_GAPS, REQUIRED_GAPS
 from app.middleware.tenant_context import TenantContext, ensure_tenant_access, get_tenant_context
+from app.schemas.commercial import CommercialReviewResponse, CommercialUpdateRequest, CommercialUserInput
+from app.schemas.generation_context import AnalyzeRfpRequest, RfpAnalysisResponse
+from app.schemas.intelligence import GenerationReadiness, OpportunityIntelligence
+from app.schemas.intelligence_decisions import (
+    IntelligenceDecisionsBatchRequest,
+    IntelligenceReviewResponse,
+)
 from app.schemas.project_v2 import ProjectHubGenerateRequest, ProjectHubUpdateRequest
+from app.services.commercial_intelligence_service import commercial_intelligence_service
 from app.services.generated_proposal_service import GeneratedProposalService
+from app.services.generation_context_service import (
+    analyze_manual,
+    analyze_rfp,
+    assert_generation_allowed,
+)
+from app.services.intelligence_decision_service import (
+    DecisionValidationError,
+    intelligence_decision_service,
+    to_engine_inputs,
+    to_record_schema,
+)
 from app.services.project_service import ProjectService
 from app.services.rfp_service import rfp_service
 from app.workers.tasks import generate_proposal_task
@@ -124,16 +147,20 @@ async def generate_for_project(
     org_id = ctx.organization_id
     if not body.client_input.strip():
         raise HTTPException(status_code=400, detail="client_input is required")
+    blocking = assert_generation_allowed(body.normalized_context)
+    if blocking:
+        raise HTTPException(status_code=422, detail="; ".join(blocking))
     await enforce_proposal_limit(org_id)
     client_input = body.client_input
-    try:
-        rfp = await rfp_service.get_latest(org_id, project_id)
-        if rfp:
-            compiled = compile_rfp_brief(rfp.get("extraction") or {})
-            if compiled:
-                client_input = f"{client_input}\n\nRFP CONTEXT (auto-extracted):\n{compiled}"
-    except Exception as e:
-        logger.warning("RFP context lookup failed: %s", e, exc_info=True)
+    if not body.normalized_context:
+        try:
+            rfp = await rfp_service.get_latest(org_id, project_id)
+            if rfp:
+                compiled = compile_rfp_brief(rfp.get("extraction") or {})
+                if compiled:
+                    client_input = f"{client_input}\n\nRFP CONTEXT (auto-extracted):\n{compiled}"
+        except Exception as e:
+            logger.warning("RFP context lookup failed: %s", e, exc_info=True)
     doc = await gen_svc.start_generation(
         client_input=client_input,
         domain=body.domain,
@@ -143,6 +170,7 @@ async def generate_for_project(
         idempotency_key=idempotency_key,
         project_id=project_id,
         client_id=getattr(project, "client_id", None),
+        normalized_context=body.normalized_context,
     )
     try:
         generate_proposal_task.delay(
@@ -153,6 +181,7 @@ async def generate_for_project(
             body.domain,
             body.project_type,
             getattr(project, "client_id", None),
+            body.normalized_context,
         )
         logger.info("Proposal %s for project %s enqueued to celery", doc["_id"], project_id)
     except Exception as e:
@@ -238,3 +267,258 @@ async def delete_project_rfp(
     if not deleted:
         raise HTTPException(status_code=404, detail="RFP not found")
     return {"deleted": True}
+
+
+async def _load_rfp_doc(org_id: str, project_id: str, rfp_id: Optional[str]) -> Optional[dict]:
+    if rfp_id:
+        rfps = await rfp_service.list_rfps(org_id, project_id)
+        for r in rfps:
+            if r.get("_id") == rfp_id:
+                return r
+        return None
+    return await rfp_service.get_latest(org_id, project_id)
+
+
+@router.post("/{project_id}/analyze-rfp", response_model=RfpAnalysisResponse)
+async def analyze_project_rfp(
+    project_id: str,
+    body: Optional[AnalyzeRfpRequest] = None,
+    ctx: TenantContext = Depends(get_tenant_context("project:read")),
+    svc: ProjectService = Depends(get_service(ProjectService)),
+):
+    project = await svc.get_project(project_id)
+    ensure_tenant_access(project, ctx)
+    rfp_id = body.rfp_id if body else None
+    rfp_doc = await _load_rfp_doc(ctx.organization_id, project_id, rfp_id)
+    if not rfp_doc:
+        raise HTTPException(status_code=404, detail="No RFP found for this project")
+    records = await intelligence_decision_service.list_decisions(
+        ctx.organization_id, project_id, rfp_id=rfp_doc.get("_id")
+    )
+    engine_inputs = to_engine_inputs(records)
+    return analyze_rfp(
+        rfp_doc,
+        project_id=project_id,
+        client_id=getattr(project, "client_id", None),
+        answers=engine_inputs["answers"],
+        decisions=engine_inputs["decisions"],
+    )
+
+
+@router.get("/{project_id}/intelligence", response_model=IntelligenceReviewResponse)
+async def get_project_intelligence(
+    project_id: str,
+    rfp_id: Optional[str] = Query(None),
+    ctx: TenantContext = Depends(get_tenant_context("project:read")),
+    svc: ProjectService = Depends(get_service(ProjectService)),
+):
+    project = await svc.get_project(project_id)
+    ensure_tenant_access(project, ctx)
+    rfp_doc = await _load_rfp_doc(ctx.organization_id, project_id, rfp_id)
+    if not rfp_doc:
+        return IntelligenceReviewResponse(
+            intelligence=OpportunityIntelligence(project_id=project_id),
+            decisions=[],
+            questions=[],
+            readiness_before=GenerationReadiness(),
+            readiness_after=GenerationReadiness(),
+        )
+    target_rfp_id = rfp_doc.get("_id")
+    records = await intelligence_decision_service.list_decisions(
+        ctx.organization_id, project_id, rfp_id=target_rfp_id
+    )
+    engine_inputs = to_engine_inputs(records)
+    before = analyze_rfp(rfp_doc, project_id=project_id, client_id=getattr(project, "client_id", None))
+    after = analyze_rfp(
+        rfp_doc,
+        project_id=project_id,
+        client_id=getattr(project, "client_id", None),
+        answers=engine_inputs["answers"],
+        decisions=engine_inputs["decisions"],
+    )
+    intelligence = after.intelligence or OpportunityIntelligence(project_id=project_id)
+    return IntelligenceReviewResponse(
+        intelligence=intelligence,
+        decisions=to_record_schema(records),
+        questions=after.missing_information,
+        readiness_before=(before.intelligence.readiness if before.intelligence else GenerationReadiness()),
+        readiness_after=intelligence.readiness,
+    )
+
+
+@router.post("/{project_id}/intelligence/decisions", response_model=IntelligenceReviewResponse)
+async def save_project_intelligence_decisions(
+    project_id: str,
+    body: IntelligenceDecisionsBatchRequest,
+    ctx: TenantContext = Depends(get_tenant_context("project:update")),
+    svc: ProjectService = Depends(get_service(ProjectService)),
+):
+    project = await svc.get_project(project_id)
+    ensure_tenant_access(project, ctx)
+
+    rfp_doc = None
+    analysis = None
+    fallback_gap_ids: set[str] | None = None
+    if body.source == "rfp":
+        rfp_doc = await _load_rfp_doc(ctx.organization_id, project_id, body.rfp_id)
+        if not rfp_doc:
+            raise HTTPException(status_code=404, detail="No RFP found for this project")
+        analysis = analyze_rfp(
+            rfp_doc, project_id=project_id, client_id=getattr(project, "client_id", None)
+        ).intelligence
+        target_rfp_id = rfp_doc.get("_id")
+    else:
+        manual_res = analyze_manual(
+            client_input=body.client_input or "",
+            project_id=project_id,
+            client_id=getattr(project, "client_id", None),
+        )
+        analysis = manual_res.intelligence
+        fallback_gap_ids = {f"gap:{g['field']}" for g in (REQUIRED_GAPS + NICE_TO_HAVE_GAPS)}
+        target_rfp_id = None
+
+    before_readiness = analysis.readiness if analysis else GenerationReadiness()
+    try:
+        await intelligence_decision_service.save_decisions(
+            org_id=ctx.organization_id,
+            user_id=ctx.user.id,
+            project_id=project_id,
+            rfp_id=target_rfp_id,
+            source=body.source,
+            items=body.decisions,
+            analysis=analysis,
+            fallback_gap_ids=fallback_gap_ids,
+        )
+    except DecisionValidationError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+    records = await intelligence_decision_service.list_decisions(
+        ctx.organization_id, project_id, rfp_id=target_rfp_id, source=body.source
+    )
+    engine_inputs = to_engine_inputs(records)
+    if body.source == "rfp" and rfp_doc:
+        after = analyze_rfp(
+            rfp_doc,
+            project_id=project_id,
+            client_id=getattr(project, "client_id", None),
+            answers=engine_inputs["answers"],
+            decisions=engine_inputs["decisions"],
+        )
+    else:
+        after = analyze_manual(
+            client_input=body.client_input or "",
+            project_id=project_id,
+            client_id=getattr(project, "client_id", None),
+            answers=engine_inputs["answers"],
+            decisions=engine_inputs["decisions"],
+        )
+    intelligence = after.intelligence or OpportunityIntelligence(project_id=project_id)
+    return IntelligenceReviewResponse(
+        intelligence=intelligence,
+        decisions=to_record_schema(records),
+        questions=after.missing_information,
+        readiness_before=before_readiness,
+        readiness_after=intelligence.readiness,
+    )
+
+
+async def _resolve_intelligence_for_commercial(
+    org_id: str,
+    project_id: str,
+    rfp_id: Optional[str],
+    client_input: Optional[str],
+    client_id: Optional[str],
+) -> Optional[OpportunityIntelligence]:
+    rfp_doc = await _load_rfp_doc(org_id, project_id, rfp_id)
+    if rfp_doc:
+        target_rfp_id = rfp_doc.get("_id")
+        records = await intelligence_decision_service.list_decisions(
+            org_id, project_id, rfp_id=target_rfp_id
+        )
+        engine_inputs = to_engine_inputs(records)
+        return analyze_rfp(
+            rfp_doc,
+            project_id=project_id,
+            client_id=client_id,
+            answers=engine_inputs["answers"],
+            decisions=engine_inputs["decisions"],
+        ).intelligence
+    if client_input and client_input.strip():
+        records = await intelligence_decision_service.list_decisions(
+            org_id, project_id, source="manual"
+        )
+        engine_inputs = to_engine_inputs(records)
+        return analyze_manual(
+            client_input=client_input,
+            project_id=project_id,
+            client_id=client_id,
+            answers=engine_inputs["answers"],
+            decisions=engine_inputs["decisions"],
+        ).intelligence
+    return None
+
+
+@router.get("/{project_id}/commercial", response_model=CommercialReviewResponse)
+async def get_project_commercial(
+    project_id: str,
+    rfp_id: Optional[str] = Query(None),
+    client_input: Optional[str] = Query(None),
+    ctx: TenantContext = Depends(get_tenant_context("project:read")),
+    svc: ProjectService = Depends(get_service(ProjectService)),
+):
+    project = await svc.get_project(project_id)
+    ensure_tenant_access(project, ctx)
+    stored = await commercial_intelligence_service.get(ctx.organization_id, project_id, rfp_id=rfp_id)
+    user_input = (
+        CommercialUserInput.model_validate(stored.get("user_input") or {})
+        if stored
+        else CommercialUserInput()
+    )
+    intelligence = await _resolve_intelligence_for_commercial(
+        ctx.organization_id,
+        project_id,
+        rfp_id,
+        client_input,
+        getattr(project, "client_id", None),
+    )
+    analysis = run_commercial_analysis(user_input=user_input, intelligence=intelligence)
+    return CommercialReviewResponse(
+        analysis=analysis,
+        user_input=user_input,
+        saved=bool(stored),
+        stored_at=(stored.get("updated_at") or "") if stored else "",
+    )
+
+
+@router.put("/{project_id}/commercial", response_model=CommercialReviewResponse)
+async def save_project_commercial(
+    project_id: str,
+    body: CommercialUpdateRequest,
+    ctx: TenantContext = Depends(get_tenant_context("project:update")),
+    svc: ProjectService = Depends(get_service(ProjectService)),
+):
+    project = await svc.get_project(project_id)
+    ensure_tenant_access(project, ctx)
+    intelligence = await _resolve_intelligence_for_commercial(
+        ctx.organization_id,
+        project_id,
+        body.rfp_id,
+        body.client_input,
+        getattr(project, "client_id", None),
+    )
+    analysis = run_commercial_analysis(user_input=body.user_input, intelligence=intelligence)
+    saved_doc = await commercial_intelligence_service.save(
+        org_id=ctx.organization_id,
+        user_id=ctx.user.id,
+        project_id=project_id,
+        rfp_id=body.rfp_id,
+        user_input=body.user_input.model_dump(),
+        analysis=analysis.model_dump(),
+        input_signature=analysis.snapshot.input_signature,
+    )
+    return CommercialReviewResponse(
+        analysis=analysis,
+        user_input=body.user_input,
+        saved=True,
+        stored_at=str(saved_doc.get("updated_at") or ""),
+    )

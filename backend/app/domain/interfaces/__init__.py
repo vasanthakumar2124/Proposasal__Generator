@@ -4,6 +4,7 @@ from app.domain.interfaces.workspace_repo import WorkspaceRepository
 from app.domain.interfaces.client_repo import ClientRepository
 from app.domain.interfaces.project_repo import ProjectRepository
 from app.domain.interfaces.proposal_repo import ProposalRepository
+from app.domain.interfaces.company_profile_repo import CompanyProfileRepository
 
 __all__ = [
     "UserRepository",
@@ -12,4 +13,5 @@ __all__ = [
     "ClientRepository",
     "ProjectRepository",
     "ProposalRepository",
+    "CompanyProfileRepository",
 ]

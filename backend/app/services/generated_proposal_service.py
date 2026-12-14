@@ -11,10 +11,19 @@ from app.infrastructure.database.mongodb import get_database
 from app.infrastructure.events.bus import event_bus
 from app.infrastructure.usage.context import set_usage_context
 from app.infrastructure.usage.meter import set_usage_loop, usage_meter
+from app.services.generation_context_service import context_metadata
 
 logger = logging.getLogger("proposalcraft.generated_proposal_service")
 
 DEDUPE_FRESHNESS = timedelta(hours=2)
+
+
+def _build_generation_metadata(normalized_context: dict | None) -> dict:
+    metadata = {"rubric_check": None, "rubric_retries": None}
+    context_meta = context_metadata(normalized_context)
+    if context_meta:
+        metadata["context"] = context_meta
+    return metadata
 
 
 class GeneratedProposalService:
@@ -32,6 +41,7 @@ class GeneratedProposalService:
         idempotency_key: str | None = None,
         project_id: str | None = None,
         client_id: str | None = None,
+        normalized_context: dict | None = None,
     ) -> dict:
         """Insert a status=processing placeholder and return immediately so the
         caller (API) can hand the workflow off to a background task. The doc is
@@ -42,6 +52,8 @@ class GeneratedProposalService:
         (client_input, domain, project_type) request hash returns the in-flight
         doc instead of starting a new one.
         """
+        if isinstance(normalized_context, dict) and not client_input:
+            client_input = normalized_context.get("client_input", "")
         request_hash = hashlib.sha256(
             json.dumps([client_input, domain, project_type], sort_keys=True).encode()
         ).hexdigest()
@@ -85,11 +97,13 @@ class GeneratedProposalService:
             "created_by": user_id,
             "version": 1,
             "ai_generated": True,
-            "generation_metadata": {"rubric_check": None, "rubric_retries": None},
+            "generation_metadata": _build_generation_metadata(normalized_context),
             "idempotency_key": idempotency_key,
             "request_hash": request_hash,
             "project_id": project_id,
             "client_id": client_id,
+            "domain": domain,
+            "project_type": project_type,
             "created_at": datetime.now(timezone.utc),
             "updated_at": datetime.now(timezone.utc),
         }
@@ -108,8 +122,12 @@ class GeneratedProposalService:
         domain: str | None = None,
         project_type: str | None = None,
         client_id: str | None = None,
+        normalized_context: dict | None = None,
     ) -> dict:
         from app.graph.workflow import proposal_workflow
+
+        if isinstance(normalized_context, dict) and not client_input:
+            client_input = normalized_context.get("client_input", "")
 
         set_usage_context(org_id, user_id)
         set_usage_loop(asyncio.get_running_loop())
@@ -125,15 +143,57 @@ class GeneratedProposalService:
             except Exception as e:
                 logger.warning("Leak marker compile failed: %s", e)
 
+        normalized_requirements = None
+        if isinstance(normalized_context, dict):
+            normalized_requirements = normalized_context.get("requirements")
+
+        # Load company profile for the org and inject into state.
+        company_profile = None
+        try:
+            from app.services.company_profile_service import CompanyProfileService
+            cp_svc = CompanyProfileService()
+            cp = await cp_svc.get_profile(org_id)
+            if cp:
+                company_profile = {
+                    "company_name": cp.company_name,
+                    "tagline": cp.tagline,
+                    "website": cp.website,
+                    "industry": cp.industry,
+                    "description": cp.description,
+                    "services": cp.services,
+                    "specializations": cp.specializations,
+                    "technologies": cp.technologies,
+                    "certifications": cp.certifications,
+                    "key_clients": cp.key_clients,
+                    "industries_served": cp.industries_served,
+                    "project_count": cp.project_count,
+                    "years_experience": cp.years_experience,
+                    "team_size": cp.team_size,
+                    "payment_terms": cp.payment_terms,
+                    "billing_model": cp.billing_model,
+                    "sla_terms": cp.sla_terms,
+                    "support_hours": cp.support_hours,
+                    "warranty_period": cp.warranty_period,
+                    "legal_entity_name": cp.legal_entity_name,
+                    "logo_url": cp.logo_url,
+                    "proposal_footer": cp.proposal_footer,
+                    "proposal_disclaimer": cp.proposal_disclaimer,
+                }
+        except Exception as e:
+            logger.warning("Could not load company profile: %s", e)
+
         initial_state = {
             "raw_client_input": client_input,
             "organization_id": org_id,
             "client_id": client_id,
             "domain": domain,
             "project_type": project_type,
+            "normalized_requirements": normalized_requirements,
+            "normalized_context": normalized_context,
             "requirements": None,
             "rag_context": None,
             "business_context": None,
+            "company_profile": company_profile,
             "proposal_draft": None,
             "review": None,
             "final_proposal": None,
@@ -151,6 +211,22 @@ class GeneratedProposalService:
         reqs = final_state.get("requirements") or {}
         error = final_state.get("error")
         business_context = final_state.get("business_context")
+
+        # Section completeness gate: if the draft has critical sections missing
+        # (e.g. writer failed silently), treat it as an error so the status
+        # becomes "error" instead of "draft".
+        if not error and isinstance(proposal_content, dict):
+            from app.templates.section_rules import SECTION_RULES
+            required_sections = {
+                k for k, v in SECTION_RULES.items()
+                if isinstance(v, dict) and v.get("required", False)
+            }
+            missing = required_sections - set(proposal_content.keys())
+            # Allow empty dict values — only flag truly absent keys
+            missing = {s for s in missing if not proposal_content.get(s)}
+            if missing:
+                error = f"Critical sections missing: {', '.join(sorted(missing))}"
+                logger.warning("Section completeness check failed: %s", error)
 
         # The rubric runs as an in-graph quality gate (rubric_check node) so it
         # can block/improve output. Here we only persist its result; a final
@@ -202,6 +278,12 @@ class GeneratedProposalService:
         except Exception as e:
             logger.warning("Could not resolve organization name: %s", e)
 
+        final_meta = _build_generation_metadata(normalized_context)
+        final_meta["rubric_check"] = rubric_check
+        final_meta["rubric_retries"] = (
+            final_state.get("rubric_retries") if isinstance(final_state, dict) else None
+        )
+
         doc = {
             "title": title,
             "client_input": client_input,
@@ -217,12 +299,7 @@ class GeneratedProposalService:
             "created_by": user_id,
             "version": 1,
             "ai_generated": True,
-            "generation_metadata": {
-                "rubric_check": rubric_check,
-                "rubric_retries": (
-                    final_state.get("rubric_retries") if isinstance(final_state, dict) else None
-                ),
-            },
+            "generation_metadata": final_meta,
             "updated_at": datetime.now(timezone.utc),
         }
 
@@ -230,7 +307,10 @@ class GeneratedProposalService:
             {"_id": ObjectId(doc_id)},
             {"$set": doc},
         )
-        logger.info("Generated proposal '%s' (%s) finalized", title, doc_id)
+        if error:
+            logger.warning("Generated proposal '%s' (%s) finalized with error: %s", title, doc_id, error)
+        else:
+            logger.info("Generated proposal '%s' (%s) finalized", title, doc_id)
         await event_bus.publish(
             DomainEvent(
                 event_type=EVENT_PROPOSAL_GENERATED if not error else EVENT_PROPOSAL_FAILED,
@@ -242,19 +322,20 @@ class GeneratedProposalService:
             )
         )
         await asyncio.sleep(0.05)
-        try:
-            from app.services.proposal_version_service import ProposalVersionService
+        if not error:
+            try:
+                from app.services.proposal_version_service import ProposalVersionService
 
-            await ProposalVersionService().create_version(
-                doc_id,
-                org_id,
-                user_id,
-                title=title,
-                sections=proposal_content if isinstance(proposal_content, dict) else {"content": str(proposal_content)},
-                note="generated",
-            )
-        except Exception as e:
-            logger.warning("Version snapshot failed for %s: %s", doc_id, e)
+                await ProposalVersionService().create_version(
+                    doc_id,
+                    org_id,
+                    user_id,
+                    title=title,
+                    sections=proposal_content if isinstance(proposal_content, dict) else {"content": str(proposal_content)},
+                    note="generated",
+                )
+            except Exception as e:
+                logger.warning("Version snapshot failed for %s: %s", doc_id, e)
         if not error:
             try:
                 from app.services.kb_sync_service import kb_sync_service

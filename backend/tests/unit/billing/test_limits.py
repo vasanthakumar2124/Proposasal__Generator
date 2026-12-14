@@ -40,6 +40,9 @@ def test_enforce_passes_under_limit(monkeypatch):
 
 
 def test_enforce_blocks_at_limit(monkeypatch):
+    from app.config.settings import settings
+
+    monkeypatch.setattr(settings, "ENABLE_USAGE_METERING", True)
     monkeypatch.setattr("app.billing.limits.stripe_service.get_subscription", fake_subscription)
     monkeypatch.setattr("app.billing.limits.usage_meter.get_org_usage", fake_usage_3)
     with pytest.raises(HTTPException) as exc_info:

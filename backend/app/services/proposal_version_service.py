@@ -38,6 +38,7 @@ class ProposalVersionService:
         user_id: str,
         title: str | None = None,
         sections: dict | None = None,
+        document: dict | None = None,
         note: str | None = None,
         parent_version: int | None = None,
     ) -> dict:
@@ -54,6 +55,7 @@ class ProposalVersionService:
             "author_id": user_id,
             "title": title or doc.get("title", "Untitled"),
             "sections_snapshot": sections if sections is not None else doc.get("sections", {}),
+            "document_snapshot": document,
             "status": doc.get("status", "draft"),
             "note": note,
             "parent_version": parent_version,
@@ -98,6 +100,7 @@ class ProposalVersionService:
         becomes a new version so history is never lost."""
         snapshot = await self.get_version(proposal_id, version_id, org_id)
         collection_name, _ = await self._locate(proposal_id, org_id)
+        snapshot_document = snapshot.get("document_snapshot")
 
         db = await get_database()
         versions = await self._versions()
@@ -105,15 +108,18 @@ class ProposalVersionService:
         new_version = (latest or {}).get("version", 0) + 1
         now = datetime.now(timezone.utc)
 
+        update_fields = {
+            "sections": snapshot["sections_snapshot"],
+            "version": new_version,
+            "updated_at": now,
+        }
+        if snapshot_document is not None:
+            # Legacy snapshots (pre-editor) carry no document block; leave the
+            # live document untouched in that case.
+            update_fields["document"] = snapshot_document
         await db[collection_name].update_one(
             {"_id": ObjectId(proposal_id)},
-            {
-                "$set": {
-                    "sections": snapshot["sections_snapshot"],
-                    "version": new_version,
-                    "updated_at": now,
-                }
-            },
+            {"$set": update_fields},
         )
 
         restored = await self.create_version(
@@ -122,6 +128,7 @@ class ProposalVersionService:
             user_id,
             title=snapshot["title"],
             sections=snapshot["sections_snapshot"],
+            document=snapshot_document,
             note=f"restored from version {snapshot['version']}",
             parent_version=snapshot["version"],
         )

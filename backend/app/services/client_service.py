@@ -1,9 +1,11 @@
+import re
 from typing import Optional
 
 from app.domain.entities.client import Client
 from app.domain.events import DomainEvent, EVENT_CLIENT_CREATED
 from app.domain.exceptions import EntityNotFoundError
 from app.domain.interfaces import ClientRepository
+from app.infrastructure.database.mongodb import get_database
 from app.infrastructure.database.mongo_repositories.client_repo import MongoClientRepository
 from app.infrastructure.log.audit import create_audit_log
 from app.infrastructure.events.bus import event_bus
@@ -46,5 +48,59 @@ class ClientService:
         await self.get_client(client_id)
         await self.client_repo.delete(client_id)
 
-    async def list_clients(self, org_id: str, skip: int = 0, limit: int = 100) -> list[Client]:
-        return await self.client_repo.get_by_organization(org_id, skip=skip, limit=limit)
+    async def list_clients(
+        self, org_id: str, skip: int = 0, limit: int = 100,
+        query: Optional[str] = None, industry: Optional[str] = None,
+        status: Optional[str] = None, sort_by: str = "created_at", sort_order: str = "desc",
+    ) -> list[Client]:
+        """List clients with optional search, filtering, and sorting."""
+        db = await get_database()
+        match: dict = {"organization_id": org_id}
+        if status:
+            match["status"] = status
+        elif not status:
+            match["status"] = "active"
+        if industry:
+            match["industry"] = industry
+        if query:
+            sanitized = re.escape(query.strip())
+            if sanitized:
+                match["$or"] = [
+                    {"name": {"$regex": sanitized, "$options": "i"}},
+                    {"contact_name": {"$regex": sanitized, "$options": "i"}},
+                    {"industry": {"$regex": sanitized, "$options": "i"}},
+                ]
+
+        sort_field = sort_by if sort_by in ("created_at", "updated_at", "name", "industry") else "created_at"
+        sort_dir = -1 if sort_order.lower() == "desc" else 1
+
+        cursor = db.clients.find(match).sort(sort_field, sort_dir).skip(skip).limit(limit)
+        results = []
+        async for doc in cursor:
+            if "_id" in doc:
+                doc["_id"] = str(doc["_id"])
+            results.append(Client(**doc))
+        return results
+
+    async def count_clients(
+        self, org_id: str, query: Optional[str] = None, industry: Optional[str] = None,
+        status: Optional[str] = None,
+    ) -> int:
+        """Count clients matching the given filters."""
+        db = await get_database()
+        match: dict = {"organization_id": org_id}
+        if status:
+            match["status"] = status
+        elif not status:
+            match["status"] = "active"
+        if industry:
+            match["industry"] = industry
+        if query:
+            sanitized = re.escape(query.strip())
+            if sanitized:
+                match["$or"] = [
+                    {"name": {"$regex": sanitized, "$options": "i"}},
+                    {"contact_name": {"$regex": sanitized, "$options": "i"}},
+                    {"industry": {"$regex": sanitized, "$options": "i"}},
+                ]
+        return await db.clients.count_documents(match)

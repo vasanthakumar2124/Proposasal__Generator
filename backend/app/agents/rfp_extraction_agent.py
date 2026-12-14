@@ -9,6 +9,7 @@ import logging
 
 from app.agents.base import BaseAgent
 from app.llm import llm_client
+from app.llm.models import RFP_PROVIDER_CHAIN
 from app.llm.prompts import RFP_SYSTEM_PROMPT, RFP_EXTRACTION_TEMPLATE
 
 logger = logging.getLogger("proposalcraft.agents.rfp")
@@ -28,7 +29,7 @@ class RfpExtractionAgent(BaseAgent):
 
         prompt = f"{RFP_SYSTEM_PROMPT}\n\n{RFP_EXTRACTION_TEMPLATE.format(document=document[:60000])}"
         try:
-            result = self._llm_json(prompt, complexity="medium", max_tokens=3000)
+            result = self._llm_json(prompt, complexity="medium", max_tokens=3000, preferred_providers=RFP_PROVIDER_CHAIN)
         except Exception as e:
             logger.error("RFP extraction LLM call failed, using fallback: %s", e)
             return self._fallback(fallback_title)
