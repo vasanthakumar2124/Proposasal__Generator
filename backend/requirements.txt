@@ -37,6 +37,7 @@ torch==2.13.0
 
 # Export / Documents
 weasyprint==62.3
+pydyf>=0.10.0,<0.11.0
 python-docx==1.1.2
 python-pptx==1.0.2
 jinja2==3.1.4
