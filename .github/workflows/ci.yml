@@ -12,6 +12,8 @@ jobs:
       QDRANT_URL: ""
       QDRANT_API_KEY: ""
       MONGODB_URL: mongodb://localhost:27017
+      DATABASE_NAME: proposalcraft_test
+      JWT_SECRET_KEY: ci-test-secret-key-not-for-production-use
       REDIS_URL: redis://localhost:6379
     services:
       mongodb:
@@ -46,7 +48,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt vulture
+          pip install -r requirements.txt pytest pytest-asyncio vulture
 
       - name: Test suite
         run: python -m pytest -q
