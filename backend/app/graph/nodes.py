@@ -231,6 +231,34 @@ def _merge_engine_sections(final: dict, business_context: dict) -> None:
     if deliverables:
         final["deliverables"] = deliverables
 
+    roi_metrics = (business_context.get("roi_data") or {}).get("roi_metrics")
+    if isinstance(roi_metrics, list) and roi_metrics and isinstance(final.get("pricing"), dict):
+        final["pricing"] = {**final["pricing"], "roi_metrics": roi_metrics}
+
+    risks = (business_context.get("risk_data") or {}).get("risks")
+    if isinstance(risks, list) and risks:
+        impact_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+        top_risks = sorted(
+            [r for r in risks if isinstance(r, dict)],
+            key=lambda r: impact_rank.get(str(r.get("impact", "")).lower(), 9),
+        )[:6]
+        if top_risks:
+            sol = final.get("proposed_solution")
+            if not isinstance(sol, dict):
+                sol = {"overview": str(sol)} if sol else {}
+            else:
+                sol = dict(sol)
+            sol["risk_mitigation"] = [
+                {
+                    "risk": r.get("risk", ""),
+                    "impact": str(r.get("impact", "")).title(),
+                    "mitigation": r.get("mitigation", ""),
+                    "contingency": r.get("contingency", ""),
+                }
+                for r in top_risks
+            ]
+            final["proposed_solution"] = sol
+
 
 def _merge_system_sections(final: dict, business_context: dict, state: ProposalState) -> None:
     phases = (business_context.get("timeline_data") or {}).get("phases") or []

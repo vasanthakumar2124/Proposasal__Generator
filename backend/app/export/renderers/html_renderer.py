@@ -43,7 +43,14 @@ class HTMLPDFRenderer(BaseRenderer):
 
         def _has_section(key: str) -> bool:
             if key == "diagrams":
-                return include_diagrams and any(sections.get(dk) for dk in DIAGRAM_SECTION_KEYS)
+                if not include_diagrams:
+                    return False
+                has_inline_solution = bool(sections.get("proposed_solution"))
+                has_inline_timeline = bool(sections.get("timeline"))
+                leftover_workflow = bool(sections.get("workflow_diagram_svg")) and not has_inline_solution
+                leftover_arch = bool(sections.get("architecture_diagram_svg")) and not has_inline_solution
+                leftover_timeline = bool(sections.get("timeline_diagram_svg")) and not has_inline_timeline
+                return leftover_workflow or leftover_arch or leftover_timeline
             return bool(sections.get(key))
 
         toc_entries = [

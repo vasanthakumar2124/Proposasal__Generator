@@ -132,9 +132,32 @@
   <h2>Proposed Solution</h2>
   {% if proposed_solution.overview %}<p>{{ proposed_solution.overview }}</p>{% endif %}
   {% if proposed_solution.architecture %}<h3>Architecture</h3><p>{{ proposed_solution.architecture }}</p>{% endif %}
+  {% if include_diagrams_appendix and architecture_diagram_svg %}
+  <div class="diagram-container">
+    {{ architecture_diagram_svg | safe }}
+  </div>
+  <p class="diagram-caption">System Architecture Overview</p>
+  {% endif %}
   {% if proposed_solution.workflow %}<h3>Workflow</h3><p>{{ proposed_solution.workflow }}</p>{% endif %}
+  {% if include_diagrams_appendix and workflow_diagram_svg %}
+  <div class="diagram-container">
+    {{ workflow_diagram_svg | safe }}
+  </div>
+  <p class="diagram-caption">Solution Workflow Overview</p>
+  {% endif %}
   {% if proposed_solution.security %}<h3>Security</h3><p>{{ proposed_solution.security }}</p>{% endif %}
   {% if proposed_solution.scalability %}<h3>Scalability</h3><p>{{ proposed_solution.scalability }}</p>{% endif %}
+  {% if proposed_solution.risk_mitigation %}
+  <h3>Key Risks &amp; Mitigation Plan</h3>
+  <table>
+    <thead><tr><th>Risk</th><th>Impact</th><th>Mitigation Strategy</th><th>Contingency</th></tr></thead>
+    <tbody>
+    {% for r in proposed_solution.risk_mitigation %}
+    <tr><td>{{ r.risk or "" }}</td><td>{{ r.impact or "" }}</td><td>{{ r.mitigation or "" }}</td><td>{{ r.contingency or "" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
 </div>
 {% endif %}
 
@@ -195,17 +218,20 @@
 </div>
 {% endif %}
 
-{% if key == "diagrams" and include_diagrams_appendix and (workflow_diagram_svg or architecture_diagram_svg or timeline_diagram_svg) %}
+{% set appendix_workflow = workflow_diagram_svg and not proposed_solution %}
+{% set appendix_arch = architecture_diagram_svg and not proposed_solution %}
+{% set appendix_timeline = timeline_diagram_svg and not timeline %}
+{% if key == "diagrams" and include_diagrams_appendix and (appendix_workflow or appendix_arch or appendix_timeline) %}
 <div id="sec-diagrams" class="section page-break appendix">
   <h2 class="no-number">Appendix A: Solution Architecture &amp; Workflow</h2>
-  {% if workflow_diagram_svg %}
+  {% if appendix_workflow %}
   <h3>Solution Workflow</h3>
   <div class="diagram-container">
     {{ workflow_diagram_svg | safe }}
   </div>
   <p class="diagram-caption">Figure 1: End-to-end solution workflow illustrating key processes and data flow between system components.</p>
   {% endif %}
-  {% if architecture_diagram_svg %}
+  {% if appendix_arch %}
   <h3>System Architecture</h3>
   <p>The architecture diagram below presents the high-level system design, showing how different layers and components interact within the solution ecosystem.</p>
   <div class="diagram-container">
@@ -213,7 +239,7 @@
   </div>
   <p class="diagram-caption">Figure 2: System architecture overview with client, application, data, and integration layers.</p>
   {% endif %}
-  {% if timeline_diagram_svg %}
+  {% if appendix_timeline %}
   <h3>Project Timeline</h3>
   <div class="diagram-container">
     {{ timeline_diagram_svg | safe }}
@@ -256,6 +282,12 @@
   {% endif %}
   {% endif %}
   {% if timeline.milestones %}<h3>Milestones</h3><ul>{% for m in timeline.milestones %}<li>{{ m.event or m }}</li>{% endfor %}</ul>{% endif %}
+  {% if include_diagrams_appendix and timeline_diagram_svg %}
+  <div class="diagram-container">
+    {{ timeline_diagram_svg | safe }}
+  </div>
+  <p class="diagram-caption">Delivery Timeline Overview</p>
+  {% endif %}
   {% if timeline.rfp_deadlines %}
   <h3>RFP Target Deadlines</h3>
   <table>
@@ -311,6 +343,17 @@
     <tbody>
     {% for name, details in pricing.effort_breakdown.items() %}
     <tr><td>{{ name }}</td><td>{{ details.hours }}</td><td>${{ details.hourly_rate }}/hr</td><td>${{ "{:,.0f}".format(details.cost) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if pricing.roi_metrics %}
+  <h3>Projected Return on Investment</h3>
+  <table>
+    <thead><tr><th>Metric</th><th>Projected Value</th></tr></thead>
+    <tbody>
+    {% for m in pricing.roi_metrics %}
+    <tr><td>{{ m.metric or "" }}</td><td>{{ m.value or "" }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
