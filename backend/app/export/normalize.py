@@ -123,6 +123,33 @@ def normalize_proposal(proposal: dict) -> dict:
         if isinstance(deadlines, list) and deadlines and isinstance(proposal.get("timeline"), dict):
             proposal["timeline"].setdefault("rfp_deadlines", deadlines)
 
+    # Promote ROI metrics and top risks from stored business_context when missing.
+    bc = proposal.get("business_context")
+    if isinstance(bc, dict):
+        roi_metrics = (bc.get("roi_data") or {}).get("roi_metrics")
+        if isinstance(roi_metrics, list) and roi_metrics and isinstance(proposal.get("pricing"), dict):
+            proposal["pricing"].setdefault("roi_metrics", roi_metrics)
+        risks = (bc.get("risk_data") or {}).get("risks")
+        if isinstance(risks, list) and risks and isinstance(proposal.get("proposed_solution"), dict):
+            impact_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+            top_risks = sorted(
+                [r for r in risks if isinstance(r, dict)],
+                key=lambda r: impact_rank.get(str(r.get("impact", "")).lower(), 9),
+            )[:6]
+            if top_risks:
+                proposal["proposed_solution"].setdefault(
+                    "risk_mitigation",
+                    [
+                        {
+                            "risk": r.get("risk", ""),
+                            "impact": str(r.get("impact", "")).title(),
+                            "mitigation": r.get("mitigation", ""),
+                            "contingency": r.get("contingency", ""),
+                        }
+                        for r in top_risks
+                    ],
+                )
+
     for key, value in list(proposal.items()):
         if key == "metadata":
             continue
@@ -162,6 +189,7 @@ def _normalize_section_dict(proposal: dict, key: str, data: dict) -> None:
             "total_effort_hours": data.get("total_effort_hours", 0),
             "effort_breakdown": data.get("effort_breakdown", {}),
             "payment_options": data.get("payment_options", []),
+            **({"roi_metrics": data["roi_metrics"]} if data.get("roi_metrics") else {}),
         }
         if key != "pricing":
             proposal.pop(key, None)

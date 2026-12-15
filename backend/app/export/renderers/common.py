@@ -104,6 +104,8 @@ def build_section_blocks(key: str, data) -> list[tuple]:
         return _blocks_methodology(data)
     if key == "requirement_analysis":
         return _blocks_requirement_analysis(data)
+    if key == "proposed_solution":
+        return _blocks_proposed_solution(data)
     return _blocks_generic(data)
 
 
@@ -415,6 +417,45 @@ def _blocks_pricing(data: dict) -> list[tuple]:
                 rows.append([str(opt), "", ""])
         blocks.append(("h3", "Payment Options"))
         blocks.append(("table", ["Option", "Description", "Amount"], rows))
+    if data.get("roi_metrics"):
+        rows = [
+            [str(m.get("metric") or ""), str(m.get("value") or "")]
+            for m in data["roi_metrics"]
+            if isinstance(m, dict)
+        ]
+        if rows:
+            blocks.append(("h3", "Projected Return on Investment"))
+            blocks.append(("table", ["Metric", "Projected Value"], rows))
+    return blocks
+
+
+def _blocks_proposed_solution(data) -> list[tuple]:
+    if not isinstance(data, dict):
+        return _blocks_generic(data)
+    blocks = []
+    for k, v in data.items():
+        if k == "risk_mitigation" or not v:
+            continue
+        if isinstance(v, list):
+            blocks.append(("h3", k.replace("_", " ").title()))
+            blocks.append(("bullets", [str(x) for x in v]))
+        else:
+            blocks.append(("p", f"{k.replace('_', ' ').title()}: {v}"))
+    risks = data.get("risk_mitigation")
+    if isinstance(risks, list) and risks:
+        rows = [
+            [
+                str(r.get("risk") or ""),
+                str(r.get("impact") or ""),
+                str(r.get("mitigation") or ""),
+                str(r.get("contingency") or ""),
+            ]
+            for r in risks
+            if isinstance(r, dict)
+        ]
+        if rows:
+            blocks.append(("h3", "Key Risks & Mitigation Plan"))
+            blocks.append(("table", ["Risk", "Impact", "Mitigation Strategy", "Contingency"], rows))
     return blocks
 
 
