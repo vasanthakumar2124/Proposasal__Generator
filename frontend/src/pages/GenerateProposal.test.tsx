@@ -217,12 +217,12 @@ function makeIntelligence(readinessState: OpportunityIntelligence['readiness']['
   }
 }
 
-function renderPage() {
+function renderPage(initialEntry = '/generate') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <Provider store={store}>
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/generate']}>
+        <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
             <Route path="/generate" element={<GenerateProposal />} />
             <Route path="/proposals/:id" element={<div>PROPOSAL PAGE</div>} />
@@ -447,5 +447,22 @@ describe('GenerateProposal intelligence review integration', () => {
     expect(screen.getByRole('tab', { name: 'Overview' })).toBeInTheDocument()
     expect(screen.getByText('Intelligence Score')).toBeInTheDocument()
     expect(screen.getAllByText('BLOCKED').length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('renders the 3-step stepper and prefills project_id when launched from ProjectHub', async () => {
+    vi.mocked(projectsApi.list).mockResolvedValue({
+      data: { items: [{ _id: 'proj-9', name: 'Enterprise ERP' }], total: 1 },
+    } as never)
+
+    renderPage('/generate?project_id=proj-9&source=rfp')
+
+    expect(screen.getByRole('list', { name: 'Proposal generation steps' })).toBeInTheDocument()
+    expect(screen.getByText('1. Source & Brief')).toBeInTheDocument()
+    expect(screen.getByText('2. Gaps & Assumptions')).toBeInTheDocument()
+    expect(screen.getByText('3. Generate & Stream')).toBeInTheDocument()
+
+    expect(await screen.findByText('Enterprise ERP')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /back to project hub/i })).toBeInTheDocument()
+    expect((screen.getAllByRole('combobox')[0] as HTMLSelectElement).value).toBe('proj-9')
   })
 })

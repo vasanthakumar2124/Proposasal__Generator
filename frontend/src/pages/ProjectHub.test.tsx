@@ -155,5 +155,6 @@ describe('ProjectHub', () => {
     expect(payload.client_input).toContain('Build modernized portal.')
     expect(payload.client_input).toContain('[RFP Compliance Gaps to Address]')
     expect(payload.client_input).toContain('[REQ-02] SOC2 Type II audit trail export')
+    expect(screen.getByRole('button', { name: /open 3-step guided wizard/i })).toBeInTheDocument()
   })
 })

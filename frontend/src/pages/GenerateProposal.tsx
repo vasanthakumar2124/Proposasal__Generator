@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAnalyzeRequirements, useGenerateProposal } from '../hooks/useProposals'
-import { proposalsApi } from '../api/proposals'
 import { projectsApi } from '../api/projects'
 import { rfpApi } from '../api/v2'
 import { templatesApi } from '../api/templates'
+import { waitForProposalGeneration } from '../lib/generationStream'
 import { useAppSelector } from '../store/hooks'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
@@ -38,6 +38,20 @@ const PROJECT_TYPES = [
   { value: 'custom', label: 'Custom' },
 ]
 
+const WIZARD_STEPS = [
+  { id: 1, title: '1. Source & Brief', subtitle: 'Upload RFP or enter scope' },
+  { id: 2, title: '2. Gaps & Assumptions', subtitle: 'Review intelligence & confirm' },
+  { id: 3, title: '3. Generate & Stream', subtitle: 'Build & track progress' },
+]
+
+const PIPELINE_STAGES = [
+  'Requirement Grounding',
+  'Business & Pricing Engines',
+  'Knowledge Base & Past-Win RAG',
+  'Section Writing & Diagrams',
+  'Rubric Quality Verification',
+]
+
 function appendClarifications(input: string, answers: Record<string, string>): string {
   const entries = Object.entries(answers).filter(([, v]) => v.trim())
   if (!entries.length) return input
@@ -45,47 +59,12 @@ function appendClarifications(input: string, answers: Record<string, string>): s
   return `${input}\n\nCLARIFICATIONS CONFIRMED BY CLIENT:\n${lines.join('\n')}`
 }
 
-function waitForGeneration(id: string, timeoutMs: number): Promise<{ status: string; error?: string } | null> {
-  return new Promise((resolve) => {
-    const token = localStorage.getItem('access_token')
-    const base = import.meta.env.VITE_API_URL || '/api/v1'
-    const es = new EventSource(`${base}/realtime/proposals/${id}/events?token=${encodeURIComponent(token || '')}`)
-    const deadline = Date.now() + timeoutMs
-    const timer = setTimeout(() => {
-      es.close()
-      resolve(null)
-    }, Math.max(0, deadline - Date.now()))
-
-    const done = (status: string, error?: string) => {
-      clearTimeout(timer)
-      es.close()
-      resolve({ status, error })
-    }
-
-    es.addEventListener('connected', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data)
-        if (data.status !== 'processing') done(data.status, data.error)
-      } catch { /* ignore */ }
-    })
-    es.addEventListener('status', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data)
-        if (data.status !== 'processing') done(data.status, data.error)
-      } catch { /* ignore */ }
-    })
-    es.onerror = () => {
-      clearTimeout(timer)
-      es.close()
-      resolve(null)
-    }
-  })
-}
-
 export default function GenerateProposal() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const templateIdParam = searchParams.get('template_id')
+  const projectIdParam = searchParams.get('project_id') || ''
+  const sourceParam = searchParams.get('source')
   const analyzeRequirements = useAnalyzeRequirements()
   const generate = useGenerateProposal()
   const isViewer = useAppSelector((state) => state.auth.user?.role === 'viewer')
@@ -98,16 +77,23 @@ export default function GenerateProposal() {
 
   const activeTemplate = templateData?.data
 
-  const [step, setStep] = useState<'select' | 'input' | 'review' | 'prepare' | 'generating'>('select')
-  const [path, setPath] = useState<'manual' | 'rfp'>('manual')
+  const initialPath: 'manual' | 'rfp' =
+    sourceParam === 'rfp' || (!!projectIdParam && sourceParam !== 'manual') ? 'rfp' : 'manual'
+
+  const [step, setStep] = useState<'select' | 'input' | 'review' | 'prepare' | 'generating'>(
+    projectIdParam ? 'input' : 'select'
+  )
+  const [path, setPath] = useState<'manual' | 'rfp'>(initialPath)
 
   const [clientInput, setClientInput] = useState('')
   const [domain, setDomain] = useState('')
   const [projectType, setProjectType] = useState('')
-  const [manualProjectId, setManualProjectId] = useState('')
+  const [manualProjectId, setManualProjectId] = useState(projectIdParam)
 
-  const [selectedProjectId, setSelectedProjectId] = useState('')
+  const [selectedProjectId, setSelectedProjectId] = useState(projectIdParam)
   const [rfpDoc, setRfpDoc] = useState<RfpDocument | null>(null)
+  const [streamStage, setStreamStage] = useState<string>(PIPELINE_STAGES[0])
+  const [stageIdx, setStageIdx] = useState(0)
 
   const [analysis, setAnalysis] = useState<GenerationAnalysis | null>(null)
   const [answers, setAnswers] = useState<Record<string, string>>({})
@@ -135,6 +121,16 @@ export default function GenerateProposal() {
       setRfpDoc(sorted[0])
     }
   }, [existingRfpsQuery.data, rfpDoc])
+
+  useEffect(() => {
+    if (step !== 'generating') return
+    setStageIdx(0)
+    setStreamStage(PIPELINE_STAGES[0])
+    const timer = window.setInterval(() => {
+      setStageIdx((prev) => (prev < PIPELINE_STAGES.length - 1 ? prev + 1 : prev))
+    }, 6000)
+    return () => window.clearInterval(timer)
+  }, [step])
 
   const isManual = analysis?.source === 'manual'
   const manualAnalysis = analysis as RequirementAnalysis | null
@@ -203,8 +199,6 @@ export default function GenerateProposal() {
       setIsUploading(true)
       try {
         const upload = await rfpApi.upload(selectedProjectId, file)
-        const uploadKeys = Object.keys(upload.data as unknown as Record<string, unknown>)
-        const uploadData = upload.data as unknown as Record<string, unknown>
         setRfpDoc(upload.data)
         await analyzeRfp(selectedProjectId, upload.data._id)
       } catch (err: unknown) {
@@ -262,29 +256,9 @@ export default function GenerateProposal() {
         idempotencyKey: crypto.randomUUID(),
       })
       const id = result.data._id
-      const deadline = Date.now() + 15 * 60 * 1000
-
-      let outcome = await waitForGeneration(id, 15 * 60 * 1000)
-      if (!outcome) {
-        while (Date.now() < deadline) {
-          const p = await proposalsApi.get(id)
-          const status = p.data.status
-          if (status !== 'processing') {
-            outcome = {
-              status,
-              error: p.data.error ?? undefined,
-            }
-            break
-          }
-          await new Promise((r) => setTimeout(r, 3000))
-        }
-      }
-      if (!outcome || outcome.status === 'processing') {
-        throw new Error('Generation timed out after 15 minutes')
-      }
-      if (outcome.status === 'error') {
-        throw new Error(outcome.error || 'Generation failed')
-      }
+      await waitForProposalGeneration(id, 15 * 60 * 1000, (stage) => {
+        setStreamStage(stage)
+      })
       navigate(`/proposals/${id}`)
     } catch (err: unknown) {
       setError(errorMessage(err))
@@ -759,10 +733,16 @@ export default function GenerateProposal() {
     </Card>
   )
 
+  const activeWizardStep = step === 'select' || step === 'input' ? 1 : step === 'review' ? 2 : 3
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <Button variant="ghost" onClick={() => navigate('/dashboard')} className="mb-2">
-        <ArrowLeft className="h-4 w-4 mr-2" /> Back to Dashboard
+      <Button
+        variant="ghost"
+        onClick={() => navigate(projectIdParam ? `/projects/${projectIdParam}/hub` : '/dashboard')}
+        className="mb-2"
+      >
+        <ArrowLeft className="h-4 w-4 mr-2" /> {projectIdParam ? 'Back to Project Hub' : 'Back to Dashboard'}
       </Button>
 
       <div className="flex items-center gap-2 mb-2">
@@ -770,12 +750,63 @@ export default function GenerateProposal() {
         <h1 className="text-2xl font-bold">Generate Proposal</h1>
       </div>
 
+      <ol aria-label="Proposal generation steps" className="grid grid-cols-3 gap-3">
+        {WIZARD_STEPS.map((ws) => {
+          const current = ws.id === activeWizardStep
+          const done = ws.id < activeWizardStep
+          return (
+            <li
+              key={ws.id}
+              className={`rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+                current
+                  ? 'border-blue-600 bg-blue-50 text-blue-900'
+                  : done
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                    : 'border-gray-200 bg-white text-gray-500'
+              }`}
+            >
+              <p className="font-semibold">{ws.title}</p>
+              <p className="text-xs opacity-80">{ws.subtitle}</p>
+            </li>
+          )
+        })}
+      </ol>
+
       {step === 'generating' ? (
         <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <Loader2 className="h-10 w-10 animate-spin text-blue-600 mb-4" />
-            <p className="text-lg font-semibold">Generating proposal...</p>
-            <p className="text-sm text-gray-500 mt-1">This can take a few minutes. We will take you to the result when ready.</p>
+          <CardContent className="py-12 px-6 space-y-6">
+            <div className="flex flex-col items-center text-center">
+              <Loader2 className="h-10 w-10 animate-spin text-blue-600 mb-3" />
+              <p className="text-lg font-semibold">Generating proposal...</p>
+              <p className="text-sm text-gray-500 mt-1">
+                Active stage: <span className="font-medium text-gray-800">{streamStage}</span>
+              </p>
+            </div>
+            <ul className="max-w-md mx-auto space-y-2 text-sm">
+              {PIPELINE_STAGES.map((label, idx) => {
+                const reached = idx <= stageIdx
+                const current = idx === stageIdx
+                return (
+                  <li
+                    key={label}
+                    className={`flex items-center gap-2.5 rounded-md border px-3 py-2 ${
+                      current
+                        ? 'border-blue-300 bg-blue-50 text-blue-900 font-medium'
+                        : reached
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : 'border-gray-200 text-gray-400'
+                    }`}
+                  >
+                    {current ? (
+                      <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    )}
+                    <span>{label}</span>
+                  </li>
+                )
+              })}
+            </ul>
           </CardContent>
         </Card>
       ) : (
