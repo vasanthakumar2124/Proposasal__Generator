@@ -147,6 +147,30 @@ class GeneratedProposalService:
         if isinstance(normalized_context, dict):
             normalized_requirements = normalized_context.get("requirements")
 
+        if normalized_requirements is None:
+            try:
+                existing_doc = await self.get_proposal(doc_id)
+                project_id = existing_doc.get("project_id") if isinstance(existing_doc, dict) else None
+                if project_id:
+                    from app.services.rfp_service import rfp_service, rfp_extraction_to_requirements
+
+                    rfp_doc = await rfp_service.get_latest(org_id, project_id)
+                    extraction = rfp_doc.get("extraction") if isinstance(rfp_doc, dict) else None
+                    if isinstance(extraction, dict) and (extraction.get("key_requirements") or extraction.get("title")):
+                        normalized_requirements = rfp_extraction_to_requirements(
+                            extraction,
+                            domain=domain,
+                            project_type=project_type,
+                            client_input=client_input,
+                            compliance_matrix=rfp_doc.get("compliance_matrix"),
+                        )
+                        logger.info(
+                            "Reusing extracted RFP requirements for project %s (skipping LLM re-parse)",
+                            project_id,
+                        )
+            except Exception as e:
+                logger.warning("Could not load RFP extraction for requirement reuse: %s", e)
+
         # Load company profile for the org and inject into state.
         company_profile = None
         try:
