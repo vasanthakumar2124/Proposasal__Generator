@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { projectHubApi, rfpApi } from '../api/v2'
-import { proposalsApi } from '../api/proposals'
+import { waitForProposalGeneration } from '../lib/generationStream'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
@@ -128,23 +128,7 @@ export default function ProjectHub() {
         crypto.randomUUID()
       )
       const genId = result.data._id
-      const deadline = Date.now() + 15 * 60 * 1000
-      let outcome: { status: string; error?: string } | null = null
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 3000))
-        const p = await proposalsApi.get(genId)
-        outcome = {
-          status: p.data.status,
-          error: (p.data as { generation_metadata?: { error?: string } }).generation_metadata?.error,
-        }
-        if (outcome.status !== 'processing') break
-      }
-      if (!outcome || outcome.status === 'processing') {
-        throw new Error('Generation timed out after 15 minutes')
-      }
-      if (outcome.status === 'error') {
-        throw new Error(outcome.error || 'Generation failed')
-      }
+      await waitForProposalGeneration(genId, 15 * 60 * 1000)
       navigate(`/proposals/${genId}`)
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || (err as Error)?.message || 'Generation failed'
@@ -272,8 +256,20 @@ export default function ProjectHub() {
           <div className="space-y-6">
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-blue-600" /> Generate Proposal for this Project</CardTitle>
-                <CardDescription>Link a new AI-generated proposal to this project.</CardDescription>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <CardTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-blue-600" /> Generate Proposal for this Project</CardTitle>
+                    <CardDescription>Quick inline draft or open the 3-step guided gap-review wizard.</CardDescription>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate(`/generate?project_id=${id}&source=${rfpDoc ? 'rfp' : 'manual'}`)}
+                  >
+                    Open 3-Step Guided Wizard
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleGenerate} className="space-y-4">
