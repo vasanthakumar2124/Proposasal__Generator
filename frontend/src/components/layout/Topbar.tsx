@@ -137,7 +137,7 @@ export function Topbar() {
                 type="button"
                 onClick={() => {
                   setBellOpen(false)
-                  navigate('/activity')
+                  navigate('/settings?tab=activity')
                 }}
                 className="flex w-full items-center justify-center gap-1 border-t px-4 py-2.5 text-sm font-medium text-primary hover:bg-accent/50"
               >

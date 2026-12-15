@@ -15,27 +15,17 @@ import ResetPassword from './pages/ResetPassword'
 import VerifyEmail from './pages/VerifyEmail'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
-const WorkspacePage = lazy(() => import('./pages/Workspace'))
-const Clients = lazy(() => import('./pages/Clients'))
 const Projects = lazy(() => import('./pages/Projects'))
 const ProjectHub = lazy(() => import('./pages/ProjectHub'))
 const GenerateProposal = lazy(() => import('./pages/GenerateProposal'))
 const ProposalDetail = lazy(() => import('./pages/ProposalDetail'))
 const ProposalEditor = lazy(() => import('./pages/ProposalEditor'))
 const ProposalHistory = lazy(() => import('./pages/ProposalHistory'))
-const BillingPage = lazy(() => import('./pages/Billing'))
-const AnalyticsPage = lazy(() => import('./pages/Analytics'))
-const ActivityPage = lazy(() => import('./pages/Activity'))
 const KnowledgeBase = lazy(() => import('./pages/KnowledgeBase'))
-const RfpLibrary = lazy(() => import('./pages/RfpLibrary'))
-const Templates = lazy(() => import('./pages/Templates'))
 const TemplateEditor = lazy(() => import('./pages/TemplateEditor'))
-const Team = lazy(() => import('./pages/Team'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
-const ProfilePage = lazy(() => import('./pages/Profile'))
 const SearchPage = lazy(() => import('./pages/Search'))
 const PublicShareView = lazy(() => import('./pages/PublicShareView'))
-const CompanyProfilePage = lazy(() => import('./pages/CompanyProfile'))
 
 function PageLoader() {
   return (
@@ -65,28 +55,34 @@ function App() {
                 <Route path="/verify-email" element={<VerifyEmail />} />
 
                 <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+                  {/* Core 5 navigation destinations */}
                   <Route path="/dashboard" element={<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>} />
-                  <Route path="/workspace" element={<Suspense fallback={<PageLoader />}><WorkspacePage /></Suspense>} />
-                  <Route path="/clients" element={<Suspense fallback={<PageLoader />}><Clients /></Suspense>} />
                   <Route path="/projects" element={<Suspense fallback={<PageLoader />}><Projects /></Suspense>} />
+                  <Route path="/history" element={<Suspense fallback={<PageLoader />}><ProposalHistory /></Suspense>} />
+                  <Route path="/knowledge" element={<Suspense fallback={<PageLoader />}><KnowledgeBase /></Suspense>} />
+                  <Route path="/settings" element={<Suspense fallback={<PageLoader />}><SettingsPage /></Suspense>} />
+
+                  {/* Focused workflow & detail routes */}
                   <Route path="/projects/:id" element={<RedirectToHub />} />
                   <Route path="/projects/:id/hub" element={<Suspense fallback={<PageLoader />}><ProjectHub /></Suspense>} />
                   <Route path="/generate" element={<Suspense fallback={<PageLoader />}><GenerateProposal /></Suspense>} />
                   <Route path="/proposals/:id" element={<Suspense fallback={<PageLoader />}><ProposalDetail /></Suspense>} />
                   <Route path="/proposals/:id/edit" element={<Suspense fallback={<PageLoader />}><ProposalEditor /></Suspense>} />
-                  <Route path="/history" element={<Suspense fallback={<PageLoader />}><ProposalHistory /></Suspense>} />
-                  <Route path="/billing" element={<Suspense fallback={<PageLoader />}><BillingPage /></Suspense>} />
-                  <Route path="/analytics" element={<Suspense fallback={<PageLoader />}><AnalyticsPage /></Suspense>} />
-                  <Route path="/activity" element={<Suspense fallback={<PageLoader />}><ActivityPage /></Suspense>} />
-                  <Route path="/knowledge" element={<Suspense fallback={<PageLoader />}><KnowledgeBase /></Suspense>} />
-                  <Route path="/rfps" element={<Suspense fallback={<PageLoader />}><RfpLibrary /></Suspense>} />
-                  <Route path="/templates" element={<Suspense fallback={<PageLoader />}><Templates /></Suspense>} />
                   <Route path="/templates/:id/edit" element={<Suspense fallback={<PageLoader />}><TemplateEditor /></Suspense>} />
-                  <Route path="/team" element={<Suspense fallback={<PageLoader />}><Team /></Suspense>} />
-                  <Route path="/company-profile" element={<Suspense fallback={<PageLoader />}><CompanyProfilePage /></Suspense>} />
-                  <Route path="/settings" element={<Suspense fallback={<PageLoader />}><SettingsPage /></Suspense>} />
-                  <Route path="/profile" element={<Suspense fallback={<PageLoader />}><ProfilePage /></Suspense>} />
                   <Route path="/search" element={<Suspense fallback={<PageLoader />}><SearchPage /></Suspense>} />
+
+                  {/* Legacy route redirects into consolidated tabbed hubs */}
+                  <Route path="/analytics" element={<Navigate to="/dashboard?tab=analytics" replace />} />
+                  <Route path="/rfps" element={<Navigate to="/projects?tab=rfps" replace />} />
+                  <Route path="/clients" element={<Navigate to="/projects?tab=clients" replace />} />
+                  <Route path="/company-profile" element={<Navigate to="/knowledge?tab=company" replace />} />
+                  <Route path="/templates" element={<Navigate to="/knowledge?tab=templates" replace />} />
+                  <Route path="/workspace" element={<Navigate to="/settings?tab=workspaces" replace />} />
+                  <Route path="/team" element={<Navigate to="/settings?tab=team" replace />} />
+                  <Route path="/billing" element={<Navigate to="/settings?tab=billing" replace />} />
+                  <Route path="/activity" element={<Navigate to="/settings?tab=activity" replace />} />
+                  <Route path="/profile" element={<Navigate to="/settings?tab=profile" replace />} />
+
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 </Route>
 

@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { knowledgeApi, type SearchResult, type CollectionInfo } from '../api/knowledge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card'
@@ -7,7 +8,12 @@ import { Input } from '../components/ui/Input'
 import { Badge } from '../components/ui/Badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/Select'
 import { Skeleton } from '../components/ui/Skeleton'
-import { Upload, Search, BookOpen, FileText, Loader2 } from 'lucide-react'
+import { Upload, Search, BookOpen, FileText, Loader2, Building2, LayoutTemplate } from 'lucide-react'
+
+const CompanyProfilePage = lazy(() => import('./CompanyProfile'))
+const TemplatesPage = lazy(() => import('./Templates'))
+
+type KnowledgeTab = 'knowledge' | 'company' | 'templates'
 
 const COLLECTION_LABELS: Record<string, string> = {
   industry_knowledge: 'Industry Knowledge',
@@ -25,7 +31,19 @@ function labelFor(name: string): string {
 }
 
 export default function KnowledgeBase() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rawTab = searchParams.get('tab')
+  const activeTab: KnowledgeTab =
+    rawTab === 'company' || rawTab === 'templates' ? rawTab : 'knowledge'
   const queryClient = useQueryClient()
+
+  const switchTab = (next: KnowledgeTab) => {
+    const nextParams = new URLSearchParams(searchParams)
+    if (next === 'knowledge') nextParams.delete('tab')
+    else nextParams.set('tab', next)
+    setSearchParams(nextParams, { replace: true })
+  }
+
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [collection, setCollection] = useState('industry_knowledge')
   const [query, setQuery] = useState('')
@@ -38,6 +56,7 @@ export default function KnowledgeBase() {
   const { data: collections, isLoading: loadingCollections } = useQuery({
     queryKey: ['knowledge-collections'],
     queryFn: () => knowledgeApi.listCollections(),
+    enabled: activeTab === 'knowledge',
   })
 
   const uploadMutation = useMutation({
@@ -69,6 +88,46 @@ export default function KnowledgeBase() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+        <button
+          type="button"
+          onClick={() => switchTab('knowledge')}
+          className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+            activeTab === 'knowledge' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+          }`}
+        >
+          <BookOpen className="h-4 w-4" /> Knowledge Base
+        </button>
+        <button
+          type="button"
+          onClick={() => switchTab('company')}
+          className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+            activeTab === 'company' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+          }`}
+        >
+          <Building2 className="h-4 w-4" /> Company Profile
+        </button>
+        <button
+          type="button"
+          onClick={() => switchTab('templates')}
+          className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+            activeTab === 'templates' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+          }`}
+        >
+          <LayoutTemplate className="h-4 w-4" /> Templates
+        </button>
+      </div>
+
+      {activeTab === 'company' ? (
+        <Suspense fallback={<Skeleton className="h-64" />}>
+          <CompanyProfilePage />
+        </Suspense>
+      ) : activeTab === 'templates' ? (
+        <Suspense fallback={<Skeleton className="h-64" />}>
+          <TemplatesPage />
+        </Suspense>
+      ) : (
+        <>
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Knowledge Base</h1>
         <p className="text-muted-foreground">Upload documents and search your org's knowledge</p>
@@ -197,6 +256,8 @@ export default function KnowledgeBase() {
           )}
         </CardContent>
       </Card>
+        </>
+      )}
     </div>
   )
 }

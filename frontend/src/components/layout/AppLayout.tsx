@@ -11,17 +11,10 @@ import { analyticsApi } from '../../api/analytics'
 
 const LAZY_PAGES = [
   () => import('../../pages/Dashboard'),
-  () => import('../../pages/Workspace'),
-  () => import('../../pages/Clients'),
   () => import('../../pages/Projects'),
-  () => import('../../pages/ProjectHub'),
-  () => import('../../pages/GenerateProposal'),
-  () => import('../../pages/ProposalDetail'),
   () => import('../../pages/ProposalHistory'),
-  () => import('../../pages/Billing'),
-  () => import('../../pages/Analytics'),
-  () => import('../../pages/Activity'),
   () => import('../../pages/KnowledgeBase'),
+  () => import('../../pages/Settings'),
 ]
 
 export function AppLayout() {
