@@ -73,7 +73,6 @@ REQ_KEYS_BY_BATCH: dict[tuple[str, ...], list[str]] = {
 CTX_KEYS_BY_BATCH: dict[tuple[str, ...], list[str]] = {
     ("executive_summary", "client_understanding", "requirement_analysis"): [
         "module_data",
-        "feature_data",
         "pricing_data",
         "timeline_data",
         "team_data",
@@ -83,17 +82,13 @@ CTX_KEYS_BY_BATCH: dict[tuple[str, ...], list[str]] = {
     ],
     ("proposed_solution", "security", "terms"): [
         "module_data",
-        "feature_data",
         "tech_stack_data",
         "pricing_data",
         "timeline_data",
         "team_data",
-        "integration_data",
         "sla_data",
-        "commercial_data",
         "support_data",
         "risk_data",
-        "automation_data",
     ],
     ("conclusion",): [
         "module_data",

@@ -30,17 +30,13 @@ WRITER_BATCH_PACING_SECONDS = 4
 # pre-filtering before the context packager handles per-batch selection.
 WRITER_CONTEXT_ALLOWLIST = [
     "module_data",
-    "feature_data",
     "pricing_data",
     "timeline_data",
     "tech_stack_data",
     "team_data",
     "roi_data",
     "industry_data",
-    "automation_data",
-    "integration_data",
     "risk_data",
-    "commercial_data",
     "support_data",
     "sla_data",
     "proposal_summary",
