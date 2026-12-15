@@ -6,7 +6,6 @@ from app.graph.nodes import (
     business_engines_node,
     rag_node,
     writer_node,
-    reviewer_node,
     rubric_node,
     finalizer_node,
 )
@@ -20,7 +19,6 @@ def build_workflow():
     graph.add_node("business_engines", business_engines_node)
     graph.add_node("rag", rag_node)
     graph.add_node("writer", writer_node)
-    graph.add_node("reviewer", reviewer_node)
     graph.add_node("finalizer", finalizer_node)
     graph.add_node("rubric_check", rubric_node)
 

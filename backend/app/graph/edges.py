@@ -12,7 +12,6 @@ NODE_ORDER = [
     "business_engines",
     "rag",
     "writer",
-    "reviewer",
     "finalizer",
     "rubric_check",
 ]
@@ -49,8 +48,7 @@ def add_conditional_edges(graph):
     graph.add_edge("requirement", "business_engines")
     graph.add_edge("business_engines", "rag")
     graph.add_edge("rag", "writer")
-    graph.add_edge("writer", "reviewer")
-    graph.add_edge("reviewer", "finalizer")
+    graph.add_edge("writer", "finalizer")
     graph.add_edge("finalizer", "rubric_check")
     graph.add_conditional_edges(
         "rubric_check",
