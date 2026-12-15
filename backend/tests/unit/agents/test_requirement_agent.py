@@ -88,3 +88,26 @@ class TestRequirementAgentEnrichment:
         reqs = result["requirements"]
         assert reqs["project_name"] == "Thin"
         assert "assumptions" not in reqs
+
+    def test_extraction_routes_to_simple_tier(self):
+        from app.agents.requirement_agent import RequirementAgent
+
+        tiers = []
+
+        class TierSpyLLM(FakeLLM):
+            def generate_json(self, prompt, complexity="simple", max_tokens=2048):
+                tiers.append(complexity)
+                return super().generate_json(prompt, complexity=complexity, max_tokens=max_tokens)
+
+        extraction = {
+            "project_name": "Portal",
+            "domain": "custom",
+            "project_type": "web_app",
+            "description": "A rich enterprise client portal with role-based access permissions, client intake tracking, reporting dashboards, and automated email notifications.",
+            "core_features": ["portal", "rbac", "reporting"],
+        }
+        agent = RequirementAgent(TierSpyLLM(extraction))
+        agent.run({"raw_client_input": "Build a portal"})
+        assert tiers == ["simple"]
+        agent.extract("Build a portal")
+        assert tiers == ["simple", "simple"]

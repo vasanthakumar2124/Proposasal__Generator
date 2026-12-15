@@ -120,6 +120,11 @@ _MANDATORY_REQ_KEYS = frozenset({
 # ---------------------------------------------------------------------------
 
 
+def _compact_json(obj: Any) -> str:
+    """Serialize JSON compactly without extra indentation to minimize prompt tokens."""
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+
+
 def build_batch_context(
     batch_keys: tuple[str, ...],
     requirements: dict[str, Any],
@@ -137,19 +142,19 @@ def build_batch_context(
     req_subset = _select_req_keys(batch_keys, requirements)
     ctx_subset = _select_ctx_keys(batch_keys, business_context)
 
-    req_json = json.dumps(req_subset, indent=2, ensure_ascii=False)
-    ctx_json = json.dumps(ctx_subset, indent=2, ensure_ascii=False)
+    req_json = _compact_json(req_subset)
+    ctx_json = _compact_json(ctx_subset)
 
     cp_json = "{}"
     if company_profile:
         cp_subset = _select_cp_keys(batch_keys, company_profile)
-        cp_json = json.dumps(cp_subset, indent=2, ensure_ascii=False)
+        cp_json = _compact_json(cp_subset)
 
     original_tokens = estimate_tokens(req_json) + estimate_tokens(ctx_json) + estimate_tokens(cp_json)
     logger.info(
         "Writer batch %s: original context %d tokens, selected context %d tokens",
         "/".join(batch_keys),
-        estimate_tokens(json.dumps(requirements, indent=2) + json.dumps(business_context, indent=2)),
+        estimate_tokens(_compact_json(requirements) + _compact_json(business_context)),
         original_tokens,
     )
 
@@ -186,11 +191,11 @@ def maybe_split_batch(
     # Compute the raw (un-truncated) token count to decide whether to split.
     req_subset = _select_req_keys(batch_keys, requirements)
     ctx_subset = _select_ctx_keys(batch_keys, business_context)
-    raw_req_json = json.dumps(req_subset, indent=2, ensure_ascii=False)
-    raw_ctx_json = json.dumps(ctx_subset, indent=2, ensure_ascii=False)
+    raw_req_json = _compact_json(req_subset)
+    raw_ctx_json = _compact_json(ctx_subset)
     raw_cp_json = "{}"
     if company_profile:
-        raw_cp_json = json.dumps(_select_cp_keys(batch_keys, company_profile), indent=2, ensure_ascii=False)
+        raw_cp_json = _compact_json(_select_cp_keys(batch_keys, company_profile))
     raw_tokens = estimate_tokens(raw_req_json) + estimate_tokens(raw_ctx_json) + estimate_tokens(raw_cp_json)
 
     # target_tokens is the data-only budget computed by the caller (writer
@@ -360,7 +365,7 @@ def _truncate_json_to_tokens(text: str, max_tokens: int) -> str:
 
     try:
         parsed = json.loads(truncated)
-        return json.dumps(parsed, indent=2, ensure_ascii=False)
+        return _compact_json(parsed)
     except json.JSONDecodeError:
         # If truncation breaks JSON, try a more conservative approach:
         # keep only the first N items from each list/dict.
@@ -381,24 +386,24 @@ def _aggressive_truncate(text: str, max_tokens: int) -> str:
         result = {}
         running_tokens = 2  # for the outer braces
         for k, v in data.items():
-            item_json = json.dumps({k: v}, indent=2, ensure_ascii=False)
+            item_json = _compact_json({k: v})
             item_tokens = estimate_tokens(item_json)
             if running_tokens + item_tokens > max_tokens:
                 break
             result[k] = v
             running_tokens += item_tokens
-        return json.dumps(result, indent=2, ensure_ascii=False)
+        return _compact_json(result)
 
     if isinstance(data, list):
         result = []
         running_tokens = 2
         for item in data:
-            item_json = json.dumps(item, indent=2, ensure_ascii=False)
+            item_json = _compact_json(item)
             item_tokens = estimate_tokens(item_json)
             if running_tokens + item_tokens > max_tokens:
                 break
             result.append(item)
             running_tokens += item_tokens
-        return json.dumps(result, indent=2, ensure_ascii=False)
+        return _compact_json(result)
 
     return text

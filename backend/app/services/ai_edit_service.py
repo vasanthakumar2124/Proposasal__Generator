@@ -21,6 +21,13 @@ from app.schemas.ai_edit import AIEditOperation, AIEditResponse
 logger = logging.getLogger("proposalcraft.ai_edit")
 
 
+_SIMPLE_EDIT_OPS = {
+    AIEditOperation.GRAMMAR,
+    AIEditOperation.SHORTEN,
+    AIEditOperation.TONE,
+}
+
+
 class AIEditService:
     """Stateless service for AI-assisted content editing."""
 
@@ -60,10 +67,11 @@ class AIEditService:
             instruction=instruction,
         )
 
+        complexity = "simple" if operation in _SIMPLE_EDIT_OPS else "medium"
         try:
             response = self.llm.generate(
                 prompt=prompt,
-                complexity="medium",
+                complexity=complexity,
                 max_tokens=2048,
                 temperature=0.4,
                 use_cache=False,
