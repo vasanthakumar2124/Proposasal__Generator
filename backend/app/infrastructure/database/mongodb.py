@@ -76,6 +76,9 @@ async def ensure_indexes() -> None:
     await database.proposal_shares.create_index([("proposal_id", 1), ("organization_id", 1)])
     await database.proposal_shares.create_index("expires_at", expireAfterSeconds=0)
 
+    await database.rfps.create_index([("organization_id", 1), ("created_at", -1)])
+    await database.rfps.create_index([("organization_id", 1), ("project_id", 1), ("created_at", -1)])
+
     await database.refresh_tokens.create_index("token_hash", unique=True)
     await database.refresh_tokens.create_index("user_id")
     await database.refresh_tokens.create_index("expires_at", expireAfterSeconds=0)

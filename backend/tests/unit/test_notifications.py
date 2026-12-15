@@ -266,3 +266,47 @@ class TestSchemas:
         assert NOTIFICATION_CATEGORY_MAP[NotificationType.COMMENT_ADDED] == NotificationCategory.COLLABORATION
         assert NOTIFICATION_CATEGORY_MAP[NotificationType.PAYMENT_FAILED] == NotificationCategory.BILLING
         assert NOTIFICATION_CATEGORY_MAP[NotificationType.PASSWORD_CHANGED] == NotificationCategory.ACCOUNT
+
+
+class TestCommentNotificationLookup:
+    def test_comment_handler_finds_generated_proposal_owner(self, monkeypatch):
+        from app.domain.events import DomainEvent, EVENT_PROPOSAL_COMMENT_ADDED
+        from app.notifications import handlers
+
+        db = MagicMock()
+        oid = ObjectId()
+        author_oid = ObjectId()
+        db.users.find_one = AsyncMock(return_value={"_id": author_oid, "name": "Bob"})
+        db.generated_proposals.find_one = AsyncMock(
+            return_value={"_id": oid, "title": "AI Generated RFP", "user_id": "owner-1"}
+        )
+        db.proposals.find_one = AsyncMock(return_value=None)
+
+        created = []
+
+        async def _fake_create(**kwargs):
+            created.append(kwargs)
+            return "notif-1"
+
+        async def _fake_db():
+            return db
+
+        monkeypatch.setattr(handlers, "get_database", _fake_db)
+        monkeypatch.setattr(handlers.notification_service, "create", _fake_create)
+        monkeypatch.setattr(
+            handlers.notification_service,
+            "get_preferences",
+            AsyncMock(return_value=NotificationPreferences(collaboration_email=False)),
+        )
+
+        event = DomainEvent(
+            event_type=EVENT_PROPOSAL_COMMENT_ADDED,
+            organization_id="org1",
+            user_id=str(author_oid),
+            resource_type="proposal",
+            resource_id=str(oid),
+        )
+        asyncio.run(handlers.handle_proposal_comment_added(event))
+        assert len(created) == 1
+        assert created[0]["user_id"] == "owner-1"
+        assert created[0]["data"]["name"] == "AI Generated RFP"

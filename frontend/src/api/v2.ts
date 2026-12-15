@@ -31,6 +31,7 @@ export const rfpApi = {
   },
   getLatest: (projectId: string) => v2Client.get<RfpDocument>(`/projects/${projectId}/rfp`),
   list: (projectId: string) => v2Client.get<RfpDocument[]>(`/projects/${projectId}/rfps`),
+  listOrg: (limit?: number) => v2Client.get<RfpDocument[]>('/rfps', { params: limit ? { limit } : undefined }),
   analyze: (projectId: string, rfpId?: string) =>
     v2Client.post<RfpAnalysis>(`/projects/${projectId}/analyze-rfp`, { rfp_id: rfpId }),
   delete: (projectId: string, rfpId: string) =>

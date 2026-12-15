@@ -112,9 +112,12 @@ async def handle_proposal_comment_added(event: DomainEvent) -> None:
     author_doc = await db.users.find_one({"_id": __import__("bson").ObjectId(event.user_id)})
     author_name = author_doc.get("name", "Someone") if author_doc else "Someone"
 
-    proposal_doc = await db.proposals.find_one({"_id": __import__("bson").ObjectId(event.resource_id)})
+    oid = __import__("bson").ObjectId(event.resource_id)
+    proposal_doc = await db.generated_proposals.find_one({"_id": oid})
+    if not proposal_doc:
+        proposal_doc = await db.proposals.find_one({"_id": oid})
     proposal_title = proposal_doc.get("title", "") if proposal_doc else ""
-    proposal_owner = str(proposal_doc.get("user_id", "")) if proposal_doc else ""
+    proposal_owner = str(proposal_doc.get("user_id", "") or proposal_doc.get("created_by", "")) if proposal_doc else ""
 
     if proposal_owner and proposal_owner != event.user_id:
         await notification_service.create(
