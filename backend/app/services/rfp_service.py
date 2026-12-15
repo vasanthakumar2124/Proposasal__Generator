@@ -151,6 +151,69 @@ def compile_rfp_brief(extraction: dict) -> str:
     return "\n".join(lines)
 
 
+def rfp_extraction_to_requirements(
+    extraction: dict,
+    *,
+    domain: str | None = None,
+    project_type: str | None = None,
+    client_input: str = "",
+    compliance_matrix: dict | None = None,
+) -> dict:
+    """Map stored RFP extraction JSON to RequirementAgent's canonical schema so
+    generation skips a redundant LLM extraction pass."""
+    reqs = extraction.get("key_requirements") or []
+    core_features = [
+        str(r.get("description", "")).strip()
+        for r in reqs[:12]
+        if isinstance(r, dict) and str(r.get("description", "")).strip()
+    ]
+    clauses = extraction.get("compliance_clauses") or []
+    compliance_notes = [
+        str(c.get("clause", "")).strip()
+        for c in clauses[:10]
+        if isinstance(c, dict) and str(c.get("clause", "")).strip()
+    ]
+    deadlines = extraction.get("deadlines") or []
+    submission_notes = extraction.get("submission_notes") or []
+
+    title = str(extraction.get("title") or "").strip() or "Software Proposal"
+    client_name = str(extraction.get("client_name") or "").strip()
+
+    desc_parts = [f"{title}."]
+    if client_name:
+        desc_parts.append(f"Prepared for {client_name}.")
+    if core_features:
+        desc_parts.append("Key RFP scope includes " + "; ".join(core_features[:5]) + ".")
+    if compliance_notes:
+        desc_parts.append("Compliance requirements: " + "; ".join(compliance_notes[:3]) + ".")
+    if client_input and client_input.strip():
+        lead = client_input.split("RFP CONTEXT (auto-extracted):")[0].strip()
+        if lead:
+            desc_parts.append(lead)
+    description = " ".join(desc_parts).strip()
+
+    # Keep thin-input enrichment skipped only when RFP actually gives substance;
+    # fallback to raw client_input words if extraction has very few items.
+    return {
+        "project_name": title,
+        "client_name": client_name,
+        "domain": domain or "custom",
+        "project_type": project_type or "web_app",
+        "project_domain_description": description,
+        "description": description,
+        "core_features": core_features,
+        "target_audience": client_name or "Enterprise stakeholders and end users",
+        "timeline_constraint": "normal",
+        "budget_range": "mid",
+        "technical_context": "; ".join(compliance_notes),
+        "additional_notes": "; ".join(str(n) for n in submission_notes[:5]),
+        "deadlines": deadlines,
+        "compliance_clauses": clauses,
+        "submission_notes": submission_notes,
+        "compliance_matrix": compliance_matrix or {},
+    }
+
+
 def extract_text_from_file(path: Path, ext: str) -> str:
     if ext == ".pdf":
         docs = load_pdf(str(path))

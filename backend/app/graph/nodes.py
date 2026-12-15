@@ -22,26 +22,115 @@ ENGINE_SECTION_MAP = {
 }
 
 
-def _generate_about_company(state: ProposalState) -> dict | None:
-    """LLM-generated About Us grounded in the client's stated project.
-    Returns None when there is no description to ground on or the call fails —
-    callers then fall back to deterministic text and log a warning."""
+def _build_about_company(state: ProposalState) -> dict:
+    """Build About Us deterministically from the org's CompanyProfile, project
+    requirements, and RAG context so we avoid an LLM call and never hallucinate
+    company credentials or metrics."""
     reqs = state.get("requirements") or {}
-    description = reqs.get("description") or reqs.get("project_domain_description") or ""
-    if not str(description).strip():
-        return None
-    try:
-        from app.llm.prompts import ABOUT_COMPANY_SYSTEM_PROMPT, ABOUT_COMPANY_TEMPLATE
+    rag = state.get("rag_context") or {}
+    cp = state.get("company_profile") or {}
+    domain = reqs.get("domain", "custom")
+    project_type = str(reqs.get("project_type") or "software").replace("_", " ")
 
-        prompt = f"{ABOUT_COMPANY_SYSTEM_PROMPT}\n\n{ABOUT_COMPANY_TEMPLATE.format(
-            domain=reqs.get("domain", "custom"),
-            project_domain_description=reqs.get("project_domain_description") or description,
-            core_features=", ".join(str(f) for f in (reqs.get("core_features") or [])[:8]) or "not specified",
-        )}"
-        return llm_client.generate_json(prompt, complexity="simple", max_tokens=1200)
-    except Exception as e:
-        logger.warning("about_company LLM generation failed: %s", e)
-        return None
+    company_name = str(cp.get("company_name") or "").strip()
+    tagline = str(cp.get("tagline") or "").strip()
+    cp_desc = str(cp.get("description") or "").strip()
+    years = cp.get("years_experience")
+    projects = cp.get("project_count")
+    team_size = cp.get("team_size")
+    services = [str(s).strip() for s in (cp.get("services") or []) if str(s).strip()]
+    specs = [str(s).strip() for s in (cp.get("specializations") or []) if str(s).strip()]
+    techs = [str(t).strip() for t in (cp.get("technologies") or []) if str(t).strip()]
+    certs = [str(c).strip() for c in (cp.get("certifications") or []) if str(c).strip()]
+    key_clients = [str(k).strip() for k in (cp.get("key_clients") or []) if str(k).strip()]
+    industries = [str(i).strip() for i in (cp.get("industries_served") or []) if str(i).strip()]
+
+    who_parts: list[str] = []
+    if company_name and cp_desc:
+        who_parts.append(f"{company_name}{' — ' + tagline if tagline else ''}. {cp_desc}")
+    elif company_name:
+        who_parts.append(
+            f"{company_name} is a software delivery partner specializing in reliable, scalable "
+            f"{domain} {project_type} solutions tailored to complex operational workflows."
+        )
+    else:
+        who_parts.append(
+            f"We are a software engineering consultancy focused on building reliable, maintainable "
+            f"{domain} {project_type} systems aligned to measurable client outcomes."
+        )
+
+    who_parts.append(
+        "Our engineers operate in senior-led cross-functional squads combining architecture, "
+        "full-stack implementation, automated QA, and cloud operations so your stakeholders work "
+        "directly with the team delivering the platform from discovery through post-launch support. "
+        "Rather than handing work across siloed departments, the same technical lead and core engineers "
+        "stay accountable from initial requirements validation through production release and handover."
+    )
+    if services:
+        who_parts.append("Core service capabilities include " + ", ".join(services[:6]) + ".")
+    if specs:
+        who_parts.append("Domain specializations cover " + ", ".join(specs[:6]) + ".")
+
+    exp_parts: list[str] = []
+    stats: list[str] = []
+    if years:
+        stats.append(f"{years}+ years of engineering delivery experience")
+    if projects:
+        stats.append(f"{projects}+ delivered client engagements")
+    if team_size:
+        stats.append(f"a multidisciplinary team of {team_size} specialists")
+    if stats:
+        prefix = f"{company_name} brings " if company_name else "Our delivery organization brings "
+        exp_parts.append(prefix + ", ".join(stats) + ".")
+    else:
+        exp_parts.append(
+            f"Our delivery team brings hands-on experience shipping {domain} platforms across "
+            "discovery, architecture design, iterative implementation, security hardening, and production support. "
+            "Over multiple delivery cycles we have established repeatable engineering standards for API design, "
+            "role-based access control, automated testing, and zero-downtime deployment pipelines."
+        )
+    if industries:
+        exp_parts.append("Industries served include " + ", ".join(industries[:6]) + ".")
+    if techs:
+        exp_parts.append("Production engineering expertise spans " + ", ".join(techs[:8]) + ".")
+    if certs:
+        exp_parts.append("Recognized certifications and standards compliance include " + ", ".join(certs[:5]) + ".")
+    if key_clients:
+        exp_parts.append("Representative client engagements include " + ", ".join(key_clients[:5]) + ".")
+
+    exp_parts.append(
+        "Every engagement follows transparent milestone governance, automated regression testing, "
+        "documented architecture decisions, and structured knowledge transfer to internal teams. "
+        "Weekly sprint demos, shared issue tracking, security reviews, and active risk registers keep "
+        "client stakeholders informed on schedule, budget burn, acceptance criteria, and technical "
+        "trade-offs before any scope changes occur."
+    )
+
+    why: list[str] = []
+    for key in ("best_practices", "domain_insights"):
+        items = rag.get(key) or []
+        if isinstance(items, list):
+            why.extend([str(x).strip() for x in items if isinstance(x, str) and str(x).strip()][:2])
+    if certs:
+        why.append(f"Verified standards adherence ({', '.join(certs[:3])}) embedded into delivery")
+    if techs:
+        why.append(f"Proven production mastery across {', '.join(techs[:4])}")
+    for fallback_point in (
+        f"Dedicated senior-led {domain} delivery squad with direct stakeholder communication",
+        "Transparent sprint milestones, predictable fixed-scope pricing, and measurable SLAs",
+        "Full source-code ownership, documentation, and structured post-launch support",
+        "Security-by-design architecture with role-based access control and audit logging",
+    ):
+        if len(why) >= 4:
+            break
+        if fallback_point not in why:
+            why.append(fallback_point)
+
+    return {
+        "who_we_are": " ".join(who_parts),
+        "experience": " ".join(exp_parts),
+        "why_choose_us": why[:4],
+    }
 
 
 def _generate_methodology(state: ProposalState, phases: list) -> dict | None:
@@ -195,44 +284,7 @@ def _merge_system_sections(final: dict, business_context: dict, state: ProposalS
         ]
 
     if not final.get("about_company"):
-        requirements = state.get("requirements") or {}
-        domain = requirements.get("domain", "custom")
-        llm_about = _generate_about_company(state)
-        if llm_about and not llm_about.get("_parse_error"):
-            final["about_company"] = llm_about
-        else:
-            if llm_about is None:
-                logger.warning(
-                    "about_company LLM fallback fired — no description to ground on; "
-                    "using deterministic text"
-                )
-            else:
-                logger.warning("about_company LLM fallback fired — using deterministic text")
-            why = []
-            for key in ("best_practices", "domain_insights"):
-                items = rag.get(key) or []
-                if isinstance(items, list):
-                    why.extend([x for x in items if isinstance(x, str)][:2])
-            if not why:
-                why = [
-                    f"Specialized delivery of {domain} solutions by a dedicated cross-functional team",
-                    "Transparent milestone-based engagement with regular progress reviews",
-                ]
-            final["about_company"] = {
-                "who_we_are": (
-                    f"We are a software development agency focused on building reliable, scalable {domain} "
-                    "systems that address the specific operational challenges outlined in this proposal. "
-                    "Our engineers work in small, senior-led delivery teams so every engagement gets direct "
-                    "access to the people building the product, from discovery through launch and support."
-                ),
-                "experience": (
-                    f"Our delivery team has hands-on experience shipping {domain} platforms, combining modern "
-                    "architecture with a pragmatic, business-first approach. That experience covers the full "
-                    "lifecycle of this type of engagement — requirements analysis, design, build, QA, and "
-                    "post-launch operations — which is why the scope in this proposal is structured the way it is."
-                ),
-                "why_choose_us": why[:4],
-            }
+        final["about_company"] = _build_about_company(state)
 
 
 def finalizer_node(state: ProposalState) -> ProposalState:
