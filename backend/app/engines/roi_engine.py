@@ -80,7 +80,6 @@ class ROIEngine(BaseEngine):
     def run(self, context: dict) -> dict:
         industry = (context.get("industry_data") or {}).get("industry", "custom")
         pricing = context.get("pricing_data", {})
-        automation = context.get("automation_data", {})
 
         benchmarks = INDUSTRY_BENCHMARKS.get(industry, {
             "efficiency_gain_pct": 20,

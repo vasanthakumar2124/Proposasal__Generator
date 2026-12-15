@@ -137,3 +137,20 @@ class TestWriterAgentBatching:
         assert recorded[1][0] == "medium" and recorded[1][1] == 3072
         assert recorded[2][0] == "simple" and recorded[2][1] == 1536
         assert '{"domain":"custom"' in recorded[0][2]
+
+    def test_pruned_engine_keys_excluded_from_writer_context(self):
+        from app.agents.context_packager import CTX_KEYS_BY_BATCH
+        from app.agents.writer_agent import WRITER_CONTEXT_ALLOWLIST
+
+        pruned = {"feature_data", "automation_data", "integration_data", "commercial_data", "template_data"}
+        assert pruned.isdisjoint(WRITER_CONTEXT_ALLOWLIST)
+        for keys in CTX_KEYS_BY_BATCH.values():
+            assert pruned.isdisjoint(keys)
+
+        state = self._state()
+        state["business_context"]["commercial_data"] = {"secret_pruned_key": "SHOULD_NOT_APPEAR"}
+        state["business_context"]["feature_data"] = {"recommended_features": [{"name": "PRUNED_FEATURE"}]}
+        self.agent.run(state)
+        for prompt in self.llm.calls:
+            assert "SHOULD_NOT_APPEAR" not in prompt
+            assert "PRUNED_FEATURE" not in prompt

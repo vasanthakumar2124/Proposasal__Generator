@@ -58,3 +58,15 @@ class TestPricingEngine:
         assert high_hours > low_hours
         assert high_hours == 104  # 80 * 1.3
         assert low_hours == 68  # 80 * 0.85
+
+    def test_tier_fallback_without_feature_data(self):
+        enterprise = self.engine.run({
+            "module_data": {"modules": [{"name": "Business Intelligence"}]},
+            "industry_data": {"label": "Enterprise ERP", "complexity": "high"},
+        })
+        basic = self.engine.run({
+            "module_data": {"modules": [{"name": "User Management"}]},
+            "industry_data": {"label": "Custom Web App", "complexity": "low"},
+        })
+        assert enterprise["pricing_tier"] == "enterprise"
+        assert basic["pricing_tier"] == "basic"

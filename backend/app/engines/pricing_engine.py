@@ -48,10 +48,18 @@ class PricingEngine(BaseEngine):
     def run(self, context: dict) -> dict:
         modules = (context.get("module_data") or {}).get("modules", [])
         features = (context.get("feature_data") or {}).get("recommended_features", [])
-        complexity = (context.get("industry_data") or {}).get("complexity", "medium")
+        industry_data = context.get("industry_data") or {}
+        complexity = industry_data.get("complexity", "medium")
+        core_features = context.get("core_features") or []
 
         base_cost, breakdown = self._calculate_effort_cost(modules, complexity)
-        tier = self._determine_tier(features, complexity)
+        tier = self._determine_tier(
+            features,
+            complexity,
+            modules=modules,
+            core_features=core_features,
+            industry_data=industry_data,
+        )
         tier_pricing = TIER_PRICING[tier]
 
         one_time = tier_pricing["one_time"] + base_cost
@@ -110,8 +118,26 @@ class PricingEngine(BaseEngine):
                 return key
         return "core"
 
-    def _determine_tier(self, features: list, complexity: str) -> str:
-        feature_names = " ".join(f.get("name", "") for f in features).lower()
+    def _determine_tier(
+        self,
+        features: list,
+        complexity: str,
+        modules: list | None = None,
+        core_features: list | None = None,
+        industry_data: dict | None = None,
+    ) -> str:
+        signal_parts = [f.get("name", "") if isinstance(f, dict) else str(f) for f in features]
+        if not features:
+            signal_parts.extend(
+                m.get("name", "") if isinstance(m, dict) else str(m)
+                for m in (modules or [])
+            )
+            signal_parts.extend(str(cf) for cf in (core_features or []))
+            if industry_data:
+                signal_parts.append(str(industry_data.get("label", "")))
+                signal_parts.extend(str(c) for c in (industry_data.get("compliance_requirements") or []))
+
+        feature_names = " ".join(signal_parts).lower()
         has_ai = "ai" in feature_names or "ml" in feature_names
         has_advanced = any(x in feature_names for x in ["advanced", "analytics", "reporting"])
         has_enterprise = any(x in feature_names for x in ["enterprise", "compliance", "audit"])
