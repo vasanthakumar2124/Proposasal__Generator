@@ -409,6 +409,7 @@ def business_engines_node(state: ProposalState) -> ProposalState:
         "core_features": reqs.get("core_features", []) or [],
         "budget_range": reqs.get("budget_range", "mid"),
         "timeline_constraint": reqs.get("timeline_constraint", "normal"),
+        "deadlines": reqs.get("deadlines") or [],
     }
     try:
         context = context_builder.run(engine_input)
