@@ -28,6 +28,16 @@ function HistoryProbe() {
   )
 }
 
+function SettingsProbe() {
+  const [params] = useSearchParams()
+  return (
+    <div>
+      <span>SettingsPage</span>
+      <span data-testid="tab">{params.get('tab') || ''}</span>
+    </div>
+  )
+}
+
 function renderTopbar() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -36,6 +46,7 @@ function renderTopbar() {
         <Routes>
           <Route path="/" element={<Topbar />} />
           <Route path="/history" element={<HistoryProbe />} />
+          <Route path="/settings" element={<SettingsProbe />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -83,5 +94,14 @@ describe('Topbar', () => {
   it('has a working theme toggle button', async () => {
     renderTopbar()
     await waitFor(() => expect(screen.getByRole('button', { name: /toggle theme/i })).toBeInTheDocument())
+  })
+
+  it('navigates to /settings?tab=activity when clicking View all activity', async () => {
+    vi.mocked(activityApi.list).mockResolvedValue({ data: { items: [], total: 0 } } as never)
+    renderTopbar()
+    await userEvent.click(screen.getByRole('button', { name: /notifications/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /view all activity/i }))
+    expect(await screen.findByText('SettingsPage')).toBeInTheDocument()
+    expect(screen.getByTestId('tab')).toHaveTextContent('activity')
   })
 })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { projectsApi } from '../api/projects'
@@ -8,11 +8,16 @@ import { Input } from '../components/ui/Input'
 import { Badge } from '../components/ui/Badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/Dialog'
 import { Skeleton } from '../components/ui/Skeleton'
-import { Plus, FileText, Search, LayoutDashboard } from 'lucide-react'
+import { Plus, FileText, Search, LayoutDashboard, FolderOpen, Users } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import type { Project, ProjectCreateRequest } from '../types/project'
+
+const RfpLibrary = lazy(() => import('./RfpLibrary'))
+const ClientsPage = lazy(() => import('./Clients'))
+
+type ProjectsTab = 'projects' | 'rfps' | 'clients'
 
 const projectSchema = z.object({
   name: z.string().min(1, 'Name is required'),
@@ -23,14 +28,24 @@ const projectSchema = z.object({
 export default function Projects() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rawTab = searchParams.get('tab')
+  const activeTab: ProjectsTab = rawTab === 'rfps' || rawTab === 'clients' ? rawTab : 'projects'
   const workspaceId = searchParams.get('workspace') || undefined
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
 
+  const switchTab = (next: ProjectsTab) => {
+    const nextParams = new URLSearchParams(searchParams)
+    if (next === 'projects') nextParams.delete('tab')
+    else nextParams.set('tab', next)
+    setSearchParams(nextParams, { replace: true })
+  }
+
   const { data, isLoading } = useQuery({
     queryKey: ['projects', workspaceId],
     queryFn: () => projectsApi.list(0, 100, workspaceId),
+    enabled: activeTab === 'projects',
   })
 
   const createMutation = useMutation({
@@ -43,6 +58,46 @@ export default function Projects() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+        <button
+          type="button"
+          onClick={() => switchTab('projects')}
+          className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+            activeTab === 'projects' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+          }`}
+        >
+          <FolderOpen className="h-4 w-4" /> Projects
+        </button>
+        <button
+          type="button"
+          onClick={() => switchTab('rfps')}
+          className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+            activeTab === 'rfps' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+          }`}
+        >
+          <FileText className="h-4 w-4" /> RFP Library
+        </button>
+        <button
+          type="button"
+          onClick={() => switchTab('clients')}
+          className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+            activeTab === 'clients' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+          }`}
+        >
+          <Users className="h-4 w-4" /> Clients
+        </button>
+      </div>
+
+      {activeTab === 'rfps' ? (
+        <Suspense fallback={<Skeleton className="h-64" />}>
+          <RfpLibrary />
+        </Suspense>
+      ) : activeTab === 'clients' ? (
+        <Suspense fallback={<Skeleton className="h-64" />}>
+          <ClientsPage />
+        </Suspense>
+      ) : (
+        <>
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Projects</h1>
@@ -120,6 +175,8 @@ export default function Projects() {
               </Card>
             ))}
         </div>
+      )}
+        </>
       )}
     </div>
   )

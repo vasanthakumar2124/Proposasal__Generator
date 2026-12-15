@@ -1,33 +1,23 @@
-import { NavLink } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { cn } from '../../lib/utils'
 import { useAppSelector } from '../../store/hooks'
 import {
   LayoutDashboard,
-  FileText,
   FolderOpen,
-  Users,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   ScrollText,
-  CreditCard,
-  BarChart3,
-  Activity as ActivityIcon,
   BookOpen,
+  Settings,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 
 const navItems = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/workspace', icon: FolderOpen, label: 'Workspace' },
-  { to: '/projects', icon: FileText, label: 'Projects' },
-  { to: '/clients', icon: Users, label: 'Clients' },
-  { to: '/knowledge', icon: BookOpen, label: 'Knowledge' },
-  { to: '/generate', icon: Sparkles, label: 'Generate' },
+  { to: '/projects', icon: FolderOpen, label: 'Projects & RFPs' },
   { to: '/history', icon: ScrollText, label: 'Proposals' },
-  { to: '/analytics', icon: BarChart3, label: 'Analytics' },
-  { to: '/activity', icon: ActivityIcon, label: 'Activity' },
-  { to: '/billing', icon: CreditCard, label: 'Billing' },
+  { to: '/knowledge', icon: BookOpen, label: 'Company & Knowledge' },
+  { to: '/settings', icon: Settings, label: 'Settings' },
 ]
 
 interface SidebarProps {
@@ -36,6 +26,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
+  const navigate = useNavigate()
   const { user } = useAppSelector((state) => state.auth)
 
   return (
@@ -82,7 +73,11 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
       <div className="border-t border-sidebar-border p-3">
         {!collapsed && user && (
-          <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/settings?tab=profile')}
+            className="flex w-full items-center gap-3 rounded-lg p-1 text-left transition-colors hover:bg-sidebar-accent"
+          >
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sidebar-primary text-xs font-bold">
               {user.name.charAt(0).toUpperCase()}
             </div>
@@ -90,7 +85,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
               <p className="text-sm font-medium">{user.name}</p>
               <p className="text-xs text-sidebar-foreground/60">{user.email}</p>
             </div>
-          </div>
+          </button>
         )}
       </div>
     </aside>

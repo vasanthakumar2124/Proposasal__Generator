@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { lazy, Suspense, useState, useMemo } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAppSelector } from '../store/hooks'
 import { analyticsApi, type AnalyticsOverview } from '../api/analytics'
@@ -11,6 +11,8 @@ import {
   FileText, Users, TrendingUp, FolderOpen, Plus, Sparkles,
   Trophy, Target, DollarSign, Activity, BarChart3, Zap, Clock, AlertCircle,
 } from 'lucide-react'
+
+const AnalyticsPage = lazy(() => import('./Analytics'))
 
 const STATUS_VARIANTS: Record<string, 'success' | 'warning' | 'default' | 'secondary' | 'outline'> = {
   completed: 'success',
@@ -100,8 +102,17 @@ function UsageBar({ used, limit }: { used: number; limit: number }) {
 
 export default function Dashboard() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab = searchParams.get('tab') === 'analytics' ? 'analytics' : 'overview'
   const { user } = useAppSelector((state) => state.auth)
   const [datePreset, setDatePreset] = useState<number | null>(30)
+
+  const switchTab = (next: 'overview' | 'analytics') => {
+    const nextParams = new URLSearchParams(searchParams)
+    if (next === 'overview') nextParams.delete('tab')
+    else nextParams.set('tab', next)
+    setSearchParams(nextParams, { replace: true })
+  }
 
   const dateParams = useMemo(() => {
     if (datePreset === null) return undefined
@@ -113,7 +124,34 @@ export default function Dashboard() {
   const { data: analytics, isLoading, error } = useQuery({
     queryKey: ['analytics-overview', datePreset],
     queryFn: () => analyticsApi.getOverview(dateParams),
+    enabled: activeTab === 'overview',
   })
+
+  if (activeTab === 'analytics') {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+          <button
+            type="button"
+            onClick={() => switchTab('overview')}
+            className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent"
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            onClick={() => switchTab('analytics')}
+            className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium bg-primary text-primary-foreground"
+          >
+            <BarChart3 className="h-4 w-4" /> Detailed Analytics
+          </button>
+        </div>
+        <Suspense fallback={<Skeleton className="h-64" />}>
+          <AnalyticsPage />
+        </Suspense>
+      </div>
+    )
+  }
 
   const d: AnalyticsOverview = analytics?.data || ({} as AnalyticsOverview)
   const stats = d.stats || {} as AnalyticsOverview['stats']
@@ -155,6 +193,10 @@ export default function Dashboard() {
           <p className="text-muted-foreground">Here&apos;s your proposal overview</p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" onClick={() => switchTab('analytics')}>
+            <BarChart3 className="mr-2 h-4 w-4" />
+            Analytics
+          </Button>
           <Button onClick={() => navigate('/generate')}>
             <Sparkles className="mr-2 h-4 w-4" />
             New Proposal

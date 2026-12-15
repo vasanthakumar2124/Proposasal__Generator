@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { organizationsApi } from '../api/organizations'
 import { billingApi } from '../api/billing'
@@ -11,9 +12,31 @@ import { Skeleton } from '../components/ui/Skeleton'
 import { useToast } from '../hooks/useToast'
 import { Toast } from '../components/ui/Toast'
 import { useAppSelector } from '../store/hooks'
-import { Building2, Palette, Settings2, Gauge, ShieldAlert, Loader2, Bell } from 'lucide-react'
+import { Building2, Palette, Settings2, Gauge, ShieldAlert, Loader2, Bell, Users, CreditCard, FolderOpen, Activity as ActivityIcon, User as UserIcon } from 'lucide-react'
+
+const WorkspacePage = lazy(() => import('./Workspace'))
+const TeamPage = lazy(() => import('./Team'))
+const BillingPage = lazy(() => import('./Billing'))
+const ActivityPage = lazy(() => import('./Activity'))
+const ProfilePage = lazy(() => import('./Profile'))
+
+type SettingsTab = 'general' | 'workspaces' | 'team' | 'billing' | 'activity' | 'profile'
 
 export default function Settings() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rawTab = searchParams.get('tab')
+  const activeTab: SettingsTab =
+    rawTab === 'workspaces' || rawTab === 'team' || rawTab === 'billing' || rawTab === 'activity' || rawTab === 'profile'
+      ? rawTab
+      : 'general'
+
+  const switchTab = (next: SettingsTab) => {
+    const nextParams = new URLSearchParams(searchParams)
+    if (next === 'general') nextParams.delete('tab')
+    else nextParams.set('tab', next)
+    setSearchParams(nextParams, { replace: true })
+  }
+
   const queryClient = useQueryClient()
   const { user } = useAppSelector((state) => state.auth)
   const { toasts, addToast, removeToast } = useToast()
@@ -22,12 +45,13 @@ export default function Settings() {
   const { data: orgData, isLoading } = useQuery({
     queryKey: ['organization', user?.organization_id],
     queryFn: () => organizationsApi.get(user?.organization_id as string),
-    enabled: !!user?.organization_id,
+    enabled: !!user?.organization_id && activeTab === 'general',
   })
 
   const { data: subData } = useQuery({
     queryKey: ['subscription'],
     queryFn: () => billingApi.getSubscription(),
+    enabled: activeTab === 'general',
   })
 
   const defaultPrefs: NotificationPreferences = {
@@ -41,6 +65,7 @@ export default function Settings() {
   const { data: prefsData } = useQuery({
     queryKey: ['notification-preferences'],
     queryFn: () => notificationsApi.getPreferences(),
+    enabled: activeTab === 'general',
   })
 
   useEffect(() => {
@@ -55,6 +80,7 @@ export default function Settings() {
   const { data: usageData } = useQuery({
     queryKey: ['usage'],
     queryFn: () => billingApi.getUsage(),
+    enabled: activeTab === 'general',
   })
 
   const org = orgData?.data
@@ -111,20 +137,59 @@ export default function Settings() {
     },
   })
 
-  if (isLoading || !org) {
-    return (
-      <div className="space-y-6">
-        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-        <div className="space-y-4">
+  const tabs: { id: SettingsTab; label: string; icon: typeof Building2 }[] = [
+    { id: 'general', label: 'Organization', icon: Building2 },
+    { id: 'workspaces', label: 'Workspaces', icon: FolderOpen },
+    { id: 'team', label: 'Team', icon: Users },
+    { id: 'billing', label: 'Billing', icon: CreditCard },
+    { id: 'activity', label: 'Activity', icon: ActivityIcon },
+    { id: 'profile', label: 'Profile', icon: UserIcon },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => switchTab(t.id)}
+            className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+              activeTab === t.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+            }`}
+          >
+            <t.icon className="h-4 w-4" /> {t.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'workspaces' ? (
+        <Suspense fallback={<Skeleton className="h-64" />}>
+          <WorkspacePage />
+        </Suspense>
+      ) : activeTab === 'team' ? (
+        <Suspense fallback={<Skeleton className="h-64" />}>
+          <TeamPage />
+        </Suspense>
+      ) : activeTab === 'billing' ? (
+        <Suspense fallback={<Skeleton className="h-64" />}>
+          <BillingPage />
+        </Suspense>
+      ) : activeTab === 'activity' ? (
+        <Suspense fallback={<Skeleton className="h-64" />}>
+          <ActivityPage />
+        </Suspense>
+      ) : activeTab === 'profile' ? (
+        <Suspense fallback={<Skeleton className="h-64" />}>
+          <ProfilePage />
+        </Suspense>
+      ) : isLoading || !org ? (
+        <div className="max-w-3xl mx-auto space-y-4">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-44" />
           ))}
         </div>
-      </div>
-    )
-  }
-
-  return (
+      ) : (
     <div className="max-w-3xl mx-auto space-y-6">
       {toasts.map((t) => (
         <Toast key={t.id} id={t.id} message={t.message} type={t.type} onClose={removeToast} />
@@ -380,6 +445,8 @@ export default function Settings() {
             Save changes
           </Button>
         </div>
+      )}
+    </div>
       )}
     </div>
   )
