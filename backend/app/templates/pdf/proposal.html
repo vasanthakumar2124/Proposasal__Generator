@@ -87,6 +87,43 @@
   {% if requirement_analysis.non_functional_requirements %}<h3>Non-Functional Requirements</h3><ul>{% for r in requirement_analysis.non_functional_requirements %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
   {% if requirement_analysis.assumptions %}<h3>Assumptions</h3><ul>{% for a in requirement_analysis.assumptions %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}
   {% if requirement_analysis.dependencies %}<h3>Dependencies</h3><ul>{% for d in requirement_analysis.dependencies %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}
+  {% if requirement_analysis.compliance_matrix and requirement_analysis.compliance_matrix.rows %}
+  <h3>RFP Requirements Compliance Matrix</h3>
+  {% set cm_sum = requirement_analysis.compliance_matrix.summary or {} %}
+  {% if cm_sum %}
+  <div class="info-box">
+    <strong>Coverage Summary:</strong> {{ cm_sum.total or requirement_analysis.compliance_matrix.rows|length }} requirements —
+    {{ cm_sum.covered or 0 }} covered, {{ cm_sum.partial or 0 }} partial, {{ cm_sum.not_covered or 0 }} gap(s)
+    ({{ ((cm_sum.coverage_pct or 0) * 100)|round(0)|int }}% direct coverage)
+  </div>
+  {% endif %}
+  <table>
+    <thead><tr><th>ID</th><th>Category</th><th>Requirement</th><th>Mandatory</th><th>Status</th><th>Notes</th></tr></thead>
+    <tbody>
+    {% for row in requirement_analysis.compliance_matrix.rows %}
+    <tr>
+      <td>{{ row.requirement_id or "" }}</td>
+      <td>{{ (row.category or "")|title }}</td>
+      <td>{{ row.description or "" }}</td>
+      <td>{{ "Yes" if row.mandatory else "No" }}</td>
+      <td><span class="badge-{{ 'covered' if row.coverage == 'covered' else ('partial' if row.coverage == 'partial' else 'gap') }}">{{ (row.coverage or "")|replace("_", " ")|title }}</span></td>
+      <td>{{ row.gap or "Included in core delivery scope" }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if requirement_analysis.compliance_clauses %}
+  <h3>Compliance Clauses</h3>
+  <table>
+    <thead><tr><th>Clause ID</th><th>Requirement</th><th>Source</th></tr></thead>
+    <tbody>
+    {% for c in requirement_analysis.compliance_clauses %}
+    <tr><td>{{ c.id or "" }}</td><td>{{ c.clause or c }}</td><td>{{ c.source_section or "" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
 </div>
 {% endif %}
 
@@ -219,6 +256,17 @@
   {% endif %}
   {% endif %}
   {% if timeline.milestones %}<h3>Milestones</h3><ul>{% for m in timeline.milestones %}<li>{{ m.event or m }}</li>{% endfor %}</ul>{% endif %}
+  {% if timeline.rfp_deadlines %}
+  <h3>RFP Target Deadlines</h3>
+  <table>
+    <thead><tr><th>Milestone</th><th>Target Date</th><th>Mandatory</th></tr></thead>
+    <tbody>
+    {% for d in timeline.rfp_deadlines %}
+    <tr><td>{{ d.name or "" }}</td><td>{{ d.date or "" }}</td><td>{{ "Yes" if d.mandatory else "No" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
 </div>
 {% endif %}
 

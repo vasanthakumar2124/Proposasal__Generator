@@ -102,6 +102,8 @@ def build_section_blocks(key: str, data) -> list[tuple]:
         return _blocks_terms(data)
     if key == "methodology":
         return _blocks_methodology(data)
+    if key == "requirement_analysis":
+        return _blocks_requirement_analysis(data)
     return _blocks_generic(data)
 
 
@@ -288,6 +290,87 @@ def _blocks_timeline(data: dict) -> list[tuple]:
     if data.get("milestones"):
         blocks.append(("h3", "Milestones"))
         blocks.append(("bullets", [str(m.get("event", m)) if isinstance(m, dict) else str(m) for m in data["milestones"]]))
+    if data.get("rfp_deadlines"):
+        rows = [
+            [str(d.get("name") or ""), str(d.get("date") or ""), "Yes" if d.get("mandatory") else "No"]
+            for d in data["rfp_deadlines"]
+            if isinstance(d, dict)
+        ]
+        if rows:
+            blocks.append(("h3", "RFP Target Deadlines"))
+            blocks.append(("table", ["Milestone", "Target Date", "Mandatory"], rows))
+    return blocks
+
+
+def _blocks_requirement_analysis(data) -> list[tuple]:
+    if not isinstance(data, dict):
+        return _blocks_generic(data)
+    blocks = []
+    for k, label in [
+        ("functional_requirements", "Functional Requirements"),
+        ("non_functional_requirements", "Non-Functional Requirements"),
+        ("assumptions", "Assumptions"),
+        ("dependencies", "Dependencies"),
+    ]:
+        val = data.get(k)
+        if val:
+            blocks.append(("h3", label))
+            if isinstance(val, list):
+                blocks.append(("bullets", [str(x) for x in val]))
+            else:
+                blocks.append(("p", str(val)))
+
+    matrix = data.get("compliance_matrix")
+    if isinstance(matrix, dict) and matrix.get("rows"):
+        blocks.append(("h3", "RFP Requirements Compliance Matrix"))
+        summary = matrix.get("summary") or {}
+        if summary:
+            pct = int(round(float(summary.get("coverage_pct") or 0) * 100))
+            blocks.append((
+                "p",
+                f"Coverage Summary: {summary.get('total', len(matrix['rows']))} requirements — "
+                f"{summary.get('covered', 0)} covered, {summary.get('partial', 0)} partial, "
+                f"{summary.get('not_covered', 0)} gap(s) ({pct}% direct coverage)",
+            ))
+        rows = []
+        for r in matrix["rows"]:
+            if isinstance(r, dict):
+                rows.append([
+                    str(r.get("requirement_id") or ""),
+                    str(r.get("category") or "").title(),
+                    str(r.get("description") or ""),
+                    "Yes" if r.get("mandatory") else "No",
+                    str(r.get("coverage") or "").replace("_", " ").title(),
+                    str(r.get("gap") or "Included in core delivery scope"),
+                ])
+        if rows:
+            blocks.append(("table", ["ID", "Category", "Requirement", "Mandatory", "Status", "Notes"], rows))
+
+    clauses = data.get("compliance_clauses")
+    if isinstance(clauses, list) and clauses:
+        rows = [
+            [
+                str(c.get("id") or "") if isinstance(c, dict) else "",
+                str(c.get("clause") or c) if isinstance(c, dict) else str(c),
+                str(c.get("source_section") or "") if isinstance(c, dict) else "",
+            ]
+            for c in clauses
+        ]
+        blocks.append(("h3", "Compliance Clauses"))
+        blocks.append(("table", ["Clause ID", "Requirement", "Source"], rows))
+
+    handled = {
+        "functional_requirements", "non_functional_requirements", "assumptions",
+        "dependencies", "compliance_matrix", "compliance_clauses",
+    }
+    for k, v in data.items():
+        if k in handled or not v:
+            continue
+        if isinstance(v, list):
+            blocks.append(("h3", k.replace("_", " ").title()))
+            blocks.append(("bullets", [str(x) for x in v]))
+        else:
+            blocks.append(("p", f"{k.replace('_', ' ').title()}: {v}"))
     return blocks
 
 

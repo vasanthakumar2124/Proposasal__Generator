@@ -287,6 +287,32 @@ def _merge_system_sections(final: dict, business_context: dict, state: ProposalS
         final["about_company"] = _build_about_company(state)
 
 
+def _merge_rfp_traceability(final: dict, state: ProposalState) -> None:
+    """Attach extracted RFP compliance matrix, compliance clauses, and target
+    deadlines to final_proposal sections so exports render them at $0 LLM cost."""
+    reqs = state.get("requirements") or {}
+    if not isinstance(reqs, dict):
+        return
+
+    matrix = reqs.get("compliance_matrix")
+    clauses = reqs.get("compliance_clauses")
+    has_matrix = isinstance(matrix, dict) and bool(matrix.get("rows"))
+    has_clauses = isinstance(clauses, list) and bool(clauses)
+    if has_matrix or has_clauses:
+        req_sec = final.get("requirement_analysis")
+        if not isinstance(req_sec, dict):
+            req_sec = {"items": req_sec} if isinstance(req_sec, list) else {}
+            final["requirement_analysis"] = req_sec
+        if has_matrix:
+            req_sec["compliance_matrix"] = matrix
+        if has_clauses:
+            req_sec["compliance_clauses"] = clauses
+
+    deadlines = reqs.get("deadlines")
+    if isinstance(deadlines, list) and deadlines and isinstance(final.get("timeline"), dict):
+        final["timeline"]["rfp_deadlines"] = deadlines
+
+
 def finalizer_node(state: ProposalState) -> ProposalState:
     logger.info("Finalizing proposal output")
     draft = state.get("proposal_draft", {})
@@ -318,6 +344,7 @@ def finalizer_node(state: ProposalState) -> ProposalState:
 
     _merge_engine_sections(final, business_context)
     _merge_system_sections(final, business_context, state)
+    _merge_rfp_traceability(final, state)
 
     diagrams = business_context.get("diagram_data", {})
     if diagrams:

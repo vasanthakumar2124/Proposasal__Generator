@@ -359,6 +359,17 @@ tr:nth-child(even) td {
   background: #dbeafe;
 }
 
+.badge-covered, .badge-partial, .badge-gap {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 8.5pt;
+  font-weight: 600;
+}
+.badge-covered { background: #dcfce7; color: #166534; }
+.badge-partial { background: #fef9c3; color: #854d0e; }
+.badge-gap { background: #fee2e2; color: #991b1b; }
+
 /* Diagrams — no page-break-inside: avoid here: SVGs are atomic replaced
    elements (they never split internally), so letting them flow lets multiple
    diagrams share a page instead of each forcing its own. */
