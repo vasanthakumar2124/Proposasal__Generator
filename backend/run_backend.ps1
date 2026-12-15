@@ -2,7 +2,10 @@ param([switch]$NoKill)
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
-$py = Join-Path $PSScriptRoot "..\my_venv\Scripts\python.exe"
+$py = Join-Path $PSScriptRoot "..\venv\Scripts\python.exe"
+if (-not (Test-Path $py)) {
+    $py = Join-Path $PSScriptRoot "..\my_venv\Scripts\python.exe"
+}
 $log = Join-Path $PSScriptRoot "uvicorn.log"
 $err = Join-Path $PSScriptRoot "uvicorn.err.log"
 
