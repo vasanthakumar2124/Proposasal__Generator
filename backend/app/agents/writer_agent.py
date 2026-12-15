@@ -70,6 +70,19 @@ def extract_flagged_sections(rubric_issues: list) -> set:
     return names
 
 
+# High-impact narrative sections keep the stronger model tier; structural or
+# single-section closing batches route to the cheaper fast tier.
+_HIGH_IMPACT_SECTIONS = frozenset({"executive_summary", "proposed_solution"})
+
+
+def _batch_complexity(batch_keys: tuple[str, ...]) -> str:
+    return "medium" if any(k in _HIGH_IMPACT_SECTIONS for k in batch_keys) else "simple"
+
+
+def _batch_max_tokens(batch_keys: tuple[str, ...]) -> int:
+    return 1536 if set(batch_keys) == {"conclusion"} else 3072
+
+
 def batches_to_rerun(rubric_issues: list) -> list | None:
     """Which writer batches need regenerating given the rubric findings.
 
@@ -194,13 +207,15 @@ class WriterAgent(BaseAgent):
             rubric_issues_section=rubric_section,
         )
 
+        complexity = _batch_complexity(batch_keys)
+        max_tokens = _batch_max_tokens(batch_keys)
         estimated_input = estimate_tokens(prompt)
         logger.info(
-            "Writer batch %s: estimated input tokens %d",
-            "/".join(batch_keys), estimated_input,
+            "Writer batch %s: estimated input tokens %d (complexity=%s, max_tokens=%d)",
+            "/".join(batch_keys), estimated_input, complexity, max_tokens,
         )
 
-        result = self._llm_json(prompt, complexity="medium", max_tokens=3072)
+        result = self._llm_json(prompt, complexity=complexity, max_tokens=max_tokens)
         if "_parse_error" in result:
             logger.warning(
                 "Writer batch %s parse failure (%s), retrying once with strict JSON instruction",
@@ -213,5 +228,5 @@ class WriterAgent(BaseAgent):
                 + "valid JSON object with exactly the batch section names as top-level keys and "
                 + "exactly the listed fields. No markdown fences, no commentary, no trailing text."
             )
-            result = self._llm_json(strict_prompt, complexity="medium", max_tokens=3072)
+            result = self._llm_json(strict_prompt, complexity=complexity, max_tokens=max_tokens)
         return result

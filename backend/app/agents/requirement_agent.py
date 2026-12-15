@@ -44,7 +44,7 @@ class RequirementAgent(BaseAgent):
 
         prompt = f"{REQUIREMENT_SYSTEM_PROMPT}\n\n{REQUIREMENT_EXTRACTION_TEMPLATE.format(client_input=client_input)}"
         try:
-            result = self._llm_json(prompt, complexity="medium")
+            result = self._llm_json(prompt, complexity="simple")
         except Exception as e:
             logger.error("LLM call failed, using defaults: %s", e)
             return self._defaults(state, client_input)
@@ -77,7 +77,7 @@ class RequirementAgent(BaseAgent):
 
         prompt = f"{REQUIREMENT_SYSTEM_PROMPT}\n\n{REQUIREMENT_EXTRACTION_TEMPLATE.format(client_input=client_input)}"
         try:
-            result = self._llm_json(prompt, complexity="medium")
+            result = self._llm_json(prompt, complexity="simple")
         except Exception as e:
             logger.error("Requirement analysis LLM call failed, using fallback: %s", e)
             return self._fallback(domain, project_type, client_input)

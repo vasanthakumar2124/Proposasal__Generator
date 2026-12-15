@@ -121,3 +121,19 @@ class TestWriterAgentBatching:
         draft = result["proposal_draft"]
         assert "executive_summary" in draft
         assert any("CRITICAL: The previous output was not valid JSON" in p for p in llm.calls)
+
+    def test_tiered_complexity_and_compact_context_per_batch(self):
+        recorded = []
+
+        class RecordingLLM(FakeLLM):
+            def generate_json(self, prompt, complexity="simple", max_tokens=2048):
+                recorded.append((complexity, max_tokens, prompt))
+                return super().generate_json(prompt, complexity=complexity, max_tokens=max_tokens)
+
+        agent = WriterAgent(RecordingLLM())
+        agent.run(self._state())
+        assert len(recorded) == 3
+        assert recorded[0][0] == "medium" and recorded[0][1] == 3072
+        assert recorded[1][0] == "medium" and recorded[1][1] == 3072
+        assert recorded[2][0] == "simple" and recorded[2][1] == 1536
+        assert '{"domain":"custom"' in recorded[0][2]

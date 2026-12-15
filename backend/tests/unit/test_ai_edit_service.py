@@ -340,3 +340,18 @@ class TestAIEditService:
         ))
 
         assert result.field_key == "business_overview"
+
+    @patch("app.services.ai_edit_service.llm_client")
+    def test_tiered_complexity_by_operation(self, mock_llm):
+        import asyncio
+        from app.services.ai_edit_service import AIEditService
+
+        mock_llm._parse_json.return_value = {"proposed_content": "Updated", "explanation": "Ok"}
+        mock_llm.generate.return_value = MagicMock(content="{}")
+        service = AIEditService()
+
+        asyncio.run(service.edit_content(operation=AIEditOperation.GRAMMAR, content="Fix me"))
+        assert mock_llm.generate.call_args.kwargs["complexity"] == "simple"
+
+        asyncio.run(service.edit_content(operation=AIEditOperation.IMPROVE, content="Improve me"))
+        assert mock_llm.generate.call_args.kwargs["complexity"] == "medium"
