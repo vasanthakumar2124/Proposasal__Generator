@@ -1,3 +1,7 @@
+from copy import deepcopy
+from datetime import date
+import re
+
 from app.engines.base_engine import BaseEngine
 
 PHASE_TEMPLATES = {
@@ -73,12 +77,89 @@ PHASE_TEMPLATES = {
 }
 
 
+_ISO_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+_TARGET_DEADLINE_HINTS = ("go-live", "go live", "launch", "delivery", "completion", "final", "handover", "production")
+
+
+def _parse_iso_date(value: object) -> date | None:
+    if not isinstance(value, str):
+        return None
+    m = _ISO_DATE_RE.search(value.strip())
+    if not m:
+        return None
+    try:
+        return date.fromisoformat(m.group(1))
+    except ValueError:
+        return None
+
+
+def _resolve_reference_date(context: dict) -> date:
+    ref = context.get("reference_date")
+    if isinstance(ref, date):
+        return ref
+    parsed = _parse_iso_date(ref)
+    return parsed or date.today()
+
+
+def _select_target_deadline(deadlines: list, ref_date: date) -> tuple[date | None, str | None]:
+    """Pick the most relevant future RFP delivery/launch date (in ISO YYYY-MM-DD)."""
+    dated: list[tuple[date, str, str]] = []
+    for item in deadlines:
+        if not isinstance(item, dict):
+            continue
+        parsed = _parse_iso_date(item.get("date"))
+        if parsed and parsed > ref_date:
+            name = str(item.get("name") or "").lower()
+            dated.append((parsed, name, parsed.isoformat()))
+    if not dated:
+        return None, None
+    preferred = [d for d in dated if any(h in d[1] for h in _TARGET_DEADLINE_HINTS)]
+    chosen = max(preferred or dated, key=lambda x: x[0])
+    return chosen[0], chosen[2]
+
+
+def _scale_phases(phases: list[dict], target_weeks: int) -> list[dict]:
+    """Proportionally compress phase durations to fit target_weeks (min 1w each)."""
+    count = len(phases)
+    if count == 0 or target_weeks <= 0:
+        return phases
+    safe_target = max(count, target_weeks)
+    current_total = sum(int(p.get("duration_weeks", 1) or 1) for p in phases)
+    if current_total <= safe_target:
+        return phases
+
+    ratio = safe_target / current_total
+    scaled: list[dict] = []
+    for p in phases:
+        copy_p = dict(p)
+        raw = int(p.get("duration_weeks", 1) or 1)
+        copy_p["duration_weeks"] = max(1, round(raw * ratio))
+        scaled.append(copy_p)
+
+    # Trim largest compressible phases until sum matches safe_target.
+    diff = sum(p["duration_weeks"] for p in scaled) - safe_target
+    while diff > 0:
+        candidates = sorted(
+            [p for p in scaled if p["duration_weeks"] > 1],
+            key=lambda p: p["duration_weeks"],
+            reverse=True,
+        )
+        if not candidates:
+            break
+        candidates[0]["duration_weeks"] -= 1
+        diff -= 1
+    return scaled
+
+
 class TimelineEngine(BaseEngine):
     name = "timeline"
 
     def run(self, context: dict) -> dict:
         modules = (context.get("module_data") or {}).get("modules", [])
         complexity = (context.get("industry_data") or {}).get("complexity", "medium")
+        constraint = str(context.get("timeline_constraint") or "normal").strip().lower()
+        raw_deadlines = context.get("deadlines") or context.get("rfp_deadlines") or []
+        rfp_deadlines = [dict(d) for d in raw_deadlines if isinstance(d, dict)]
 
         module_count = len(modules)
         if module_count <= 4 or complexity == "low":
@@ -88,18 +169,42 @@ class TimelineEngine(BaseEngine):
         else:
             size = "large"
 
-        template = PHASE_TEMPLATES[size]
-        total_weeks = sum(p["duration_weeks"] for p in template["phases"])
+        phases = deepcopy(PHASE_TEMPLATES[size]["phases"])
+        template_weeks = sum(p["duration_weeks"] for p in phases)
+
+        ref_date = _resolve_reference_date(context)
+        target_date, target_date_iso = _select_target_deadline(rfp_deadlines, ref_date)
+
+        target_weeks: int | None = None
+        if target_date is not None:
+            weeks_available = max(len(phases), round((target_date - ref_date).days / 7))
+            if weeks_available < template_weeks:
+                target_weeks = weeks_available
+        elif constraint in ("urgent", "fast"):
+            target_weeks = max(len(phases), round(template_weeks * 0.75))
+
+        if target_weeks is not None and target_weeks < template_weeks:
+            phases = _scale_phases(phases, target_weeks)
+
+        total_weeks = sum(p["duration_weeks"] for p in phases)
         total_months = round(total_weeks / 4.33, 1)
 
-        return {
+        result = {
             "project_size": size,
             "total_duration_weeks": total_weeks,
             "total_duration_months": total_months,
-            "phases": template["phases"],
-            "phase_count": len(template["phases"]),
+            "phases": phases,
+            "phase_count": len(phases),
             "milestones": [
-                {"week": sum(template["phases"][i]["duration_weeks"] for i in range(p)), "event": phase["name"] + " Complete"}
-                for p, phase in enumerate(template["phases"])
+                {
+                    "week": sum(phases[i]["duration_weeks"] for i in range(p)),
+                    "event": phase["name"] + " Complete",
+                }
+                for p, phase in enumerate(phases)
             ],
         }
+        if rfp_deadlines:
+            result["rfp_deadlines"] = rfp_deadlines
+        if target_date_iso:
+            result["target_go_live_date"] = target_date_iso
+        return result

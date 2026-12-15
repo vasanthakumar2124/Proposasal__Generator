@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { projectHubApi } from '../api/v2'
+import { projectHubApi, rfpApi } from '../api/v2'
 import { proposalsApi } from '../api/proposals'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { Badge } from '../components/ui/Badge'
-import { ArrowLeft, FileText, History, LayoutDashboard, Loader2, Save, Sparkles, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckCircle2, FileText, History, LayoutDashboard, Loader2, Save, Sparkles, ShieldCheck } from 'lucide-react'
 import type { ProjectHubUpdate } from '../types/project'
 import ComplianceMatrix from '../components/project/ComplianceMatrix'
 
@@ -46,15 +46,28 @@ export default function ProjectHub() {
     enabled: !!id,
   })
 
+  const { data: rfpData } = useQuery({
+    queryKey: ['project-rfp', id],
+    queryFn: () => (typeof rfpApi?.getLatest === 'function' ? rfpApi.getLatest(id as string) : Promise.resolve(null)),
+    enabled: !!id,
+    retry: false,
+  })
+
   const [form, setForm] = useState<ProjectHubUpdate>({})
   const [clientInput, setClientInput] = useState('')
   const [domain, setDomain] = useState('')
   const [projectType, setProjectType] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
+  const [includeGapNotes, setIncludeGapNotes] = useState(true)
   const [featuresText, setFeaturesText] = useState('')
   const [tab, setTab] = useState<'overview' | 'compliance'>(
     tabParam === 'compliance' ? 'compliance' : 'overview'
   )
+
+  const rfpDoc = rfpData?.data
+  const complianceSummary = rfpDoc?.compliance_matrix?.summary
+  const complianceGaps = (rfpDoc?.compliance_matrix?.rows ?? []).filter((r) => r.coverage === 'not_covered')
+  const rfpDeadlines = rfpDoc?.extraction?.deadlines ?? []
 
   const project = data?.data?.project
   const formKey = project?._id || ''
@@ -97,10 +110,18 @@ export default function ProjectHub() {
     if (!clientInput.trim() || isGenerating) return
     try {
       setIsGenerating(true)
+      let effectiveInput = clientInput.trim()
+      if (includeGapNotes && complianceGaps.length > 0) {
+        const gapLines = complianceGaps
+          .slice(0, 6)
+          .map((g) => `- [${g.requirement_id}] ${g.description}${g.gap ? ` (Gap: ${g.gap})` : ''}`)
+          .join('\n')
+        effectiveInput = `${effectiveInput}\n\n[RFP Compliance Gaps to Address]\n${gapLines}`
+      }
       const result = await projectHubApi.generate(
         id as string,
         {
-          client_input: clientInput,
+          client_input: effectiveInput,
           domain: domain || undefined,
           project_type: projectType || undefined,
         },
@@ -286,6 +307,65 @@ export default function ProjectHub() {
                       ))}
                     </select>
                   </div>
+                  {rfpDoc && complianceSummary ? (
+                    <div
+                      className={`rounded-lg border p-3 text-sm space-y-2 ${
+                        complianceGaps.length > 0
+                          ? 'border-amber-200 bg-amber-50 text-amber-950'
+                          : 'border-green-200 bg-green-50 text-green-950'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-medium">
+                          {complianceGaps.length > 0 ? (
+                            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                          ) : (
+                            <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />
+                          )}
+                          <span>
+                            Pre-Generation RFP Check: {complianceSummary.covered}/{complianceSummary.total} covered
+                            {complianceGaps.length > 0 ? ` • ${complianceGaps.length} gap(s)` : ''}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setTab('compliance')}
+                          className="text-xs font-medium underline hover:opacity-80 shrink-0"
+                        >
+                          Review Matrix
+                        </button>
+                      </div>
+                      {rfpDeadlines.length > 0 ? (
+                        <p className="text-xs opacity-90">
+                          RFP Deadlines:{' '}
+                          {rfpDeadlines
+                            .slice(0, 2)
+                            .map((d) => `${d.name}${d.date ? ` (${d.date})` : ''}`)
+                            .join(' • ')}
+                        </p>
+                      ) : null}
+                      {complianceGaps.length > 0 ? (
+                        <div className="space-y-1.5">
+                          <ul className="list-disc pl-5 text-xs space-y-0.5">
+                            {complianceGaps.slice(0, 4).map((g) => (
+                              <li key={g.requirement_id}>
+                                <span className="font-medium">{g.requirement_id}:</span> {g.description}
+                              </li>
+                            ))}
+                          </ul>
+                          <label className="flex items-center gap-2 text-xs font-medium cursor-pointer pt-1">
+                            <input
+                              type="checkbox"
+                              checked={includeGapNotes}
+                              onChange={(e) => setIncludeGapNotes(e.target.checked)}
+                              className="rounded border-amber-400"
+                            />
+                            <span>Include compliance gap mitigation instructions in generation brief</span>
+                          </label>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <Button type="submit" disabled={!clientInput.trim() || isGenerating} className="w-full">
                     {isGenerating ? (
                       <><Loader2 className="h-5 w-5 mr-2 animate-spin" /> Generating... This can take a few minutes.</>

@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import ProjectHub from './ProjectHub'
-import { projectHubApi } from '../api/v2'
+import { projectHubApi, rfpApi } from '../api/v2'
 import { proposalsApi } from '../api/proposals'
 
 vi.mock('../api/v2', () => ({
@@ -11,6 +11,11 @@ vi.mock('../api/v2', () => ({
     getHub: vi.fn(),
     updateFields: vi.fn(),
     generate: vi.fn(),
+  },
+  rfpApi: {
+    getLatest: vi.fn(),
+    upload: vi.fn(),
+    delete: vi.fn(),
   },
 }))
 
@@ -55,6 +60,9 @@ function renderHub() {
 describe('ProjectHub', () => {
   beforeEach(() => {
     vi.mocked(projectHubApi.getHub).mockReset()
+    vi.mocked(projectHubApi.generate).mockReset()
+    vi.mocked(rfpApi.getLatest).mockReset()
+    vi.mocked(rfpApi.getLatest).mockResolvedValue(null as never)
     vi.mocked(proposalsApi.get).mockReset()
   })
 
@@ -89,5 +97,63 @@ describe('ProjectHub', () => {
     await screen.findByText('Acme Portal')
     const compliance = screen.getByRole('button', { name: /rfp & compliance/i })
     expect(compliance).toBeInTheDocument()
+  })
+
+  it('shows pre-generation compliance gaps and appends mitigation notes on generate', async () => {
+    vi.mocked(projectHubApi.getHub).mockResolvedValue({ data: HUB } as never)
+    vi.mocked(rfpApi.getLatest).mockResolvedValue({
+      data: {
+        _id: 'rfp-1',
+        project_id: 'proj-1',
+        filename: 'rfp.pdf',
+        status: 'ready',
+        extraction: {
+          title: 'Acme RFP',
+          deadlines: [{ name: 'Go-Live', date: '2026-09-01', mandatory: true }],
+          key_requirements: [],
+          compliance_clauses: [],
+          submission_notes: [],
+        },
+        compliance_matrix: {
+          summary: { total: 2, covered: 1, partial: 0, not_covered: 1, coverage_pct: 50 },
+          rows: [
+            {
+              requirement_id: 'REQ-01',
+              category: 'auth',
+              description: 'SAML SSO support',
+              mandatory: true,
+              coverage: 'covered',
+              gap: '',
+            },
+            {
+              requirement_id: 'REQ-02',
+              category: 'security',
+              description: 'SOC2 Type II audit trail export',
+              mandatory: true,
+              coverage: 'not_covered',
+              gap: 'Missing immutable audit log export',
+            },
+          ],
+        },
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    } as never)
+    vi.mocked(projectHubApi.generate).mockResolvedValue({ data: { _id: 'new-p', status: 'processing' } } as never)
+    vi.mocked(proposalsApi.get).mockResolvedValue({ data: { _id: 'new-p', status: 'draft' } } as never)
+
+    renderHub()
+    expect(await screen.findByText(/Pre-Generation RFP Check: 1\/2 covered/i)).toBeInTheDocument()
+    expect(screen.getByText(/SOC2 Type II audit trail export/i)).toBeInTheDocument()
+    expect(screen.getByText(/Go-Live \(2026-09-01\)/i)).toBeInTheDocument()
+
+    const textarea = screen.getByPlaceholderText(/Describe the engagement scope/i)
+    fireEvent.change(textarea, { target: { value: 'Build modernized portal.' } })
+    fireEvent.click(screen.getByRole('button', { name: /generate proposal/i }))
+
+    await waitFor(() => expect(projectHubApi.generate).toHaveBeenCalledTimes(1))
+    const payload = vi.mocked(projectHubApi.generate).mock.calls[0][1]
+    expect(payload.client_input).toContain('Build modernized portal.')
+    expect(payload.client_input).toContain('[RFP Compliance Gaps to Address]')
+    expect(payload.client_input).toContain('[REQ-02] SOC2 Type II audit trail export')
   })
 })
