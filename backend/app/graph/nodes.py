@@ -2,7 +2,7 @@ import logging
 
 from app.graph.state import ProposalState
 from app.llm import llm_client
-from app.agents import RequirementAgent, RAGAgent, WriterAgent, ReviewerAgent
+from app.agents import RequirementAgent, RAGAgent, WriterAgent
 from app.engines.proposal_context_builder import ProposalContextBuilder
 
 logger = logging.getLogger("proposalcraft.graph.nodes")
@@ -10,7 +10,6 @@ logger = logging.getLogger("proposalcraft.graph.nodes")
 requirement_agent = RequirementAgent(llm_client)
 rag_agent = RAGAgent(llm_client)
 writer_agent = WriterAgent(llm_client)
-reviewer_agent = ReviewerAgent(llm_client)
 context_builder = ProposalContextBuilder(llm_client)
 
 # Cap on writer re-runs driven by rubric findings (avoids infinite loops).
@@ -396,27 +395,6 @@ def writer_node(state: ProposalState) -> ProposalState:
         state = writer_agent.run(state)
     except Exception as e:
         logger.error("Writer agent failed: %s", e, exc_info=True)
-        state["error"] = str(e)
-    return state
-
-
-def reviewer_node(state: ProposalState) -> ProposalState:
-    logger.info("Running proposal reviewer agent")
-    draft = state.get("proposal_draft") or {}
-    # Guard: skip review when the draft is empty or has parse errors —
-    # reviewing broken content wastes an LLM call and can produce misleading
-    # "improvements" on top of garbage.
-    if not isinstance(draft, dict) or not draft or draft.get("_parse_error"):
-        logger.warning(
-            "Skipping reviewer: proposal_draft is %s",
-            "empty" if not draft else f"errored ({draft.get('_parse_error')})",
-        )
-        state["review"] = {"skipped": True, "reason": "empty_or_errored_draft"}
-        return state
-    try:
-        state = reviewer_agent.run(state)
-    except Exception as e:
-        logger.error("Reviewer agent failed: %s", e, exc_info=True)
         state["error"] = str(e)
     return state
 
