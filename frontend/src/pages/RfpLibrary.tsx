@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery, useQueries } from '@tanstack/react-query'
-import { projectsApi } from '../api/projects'
+import { useQuery } from '@tanstack/react-query'
 import { rfpApi } from '../api/v2'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
-import { Search, FileText, FolderOpen, CalendarClock, ArrowRight, Info } from 'lucide-react'
+import { Search, FileText, FolderOpen, CalendarClock, ArrowRight } from 'lucide-react'
 import type { RfpDocument } from '../types/project'
 
 interface RfpEntry {
@@ -35,40 +34,26 @@ export default function RfpLibrary() {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
 
-  const { data: projectsData, isLoading: projectsLoading } = useQuery({
-    queryKey: ['projects'],
-    queryFn: () => projectsApi.list(0, 100),
-  })
-
-  const projects = useMemo(() => projectsData?.data?.items || [], [projectsData?.data?.items])
-
-  const rfpQueries = useQueries({
-    queries: projects.map((p) => ({
-      queryKey: ['project-rfps', p._id],
-      queryFn: () => rfpApi.list(p._id),
-      enabled: projects.length > 0,
-    })),
+  const { data: rfpData, isLoading: rfpLoading } = useQuery({
+    queryKey: ['org-rfps'],
+    queryFn: () => rfpApi.listOrg(),
   })
 
   const entries = useMemo<RfpEntry[]>(() => {
-    const items: RfpEntry[] = []
-    projects.forEach((project, idx) => {
-      const docs = rfpQueries[idx]?.data?.data || []
-      docs.forEach((rfp) => {
-        items.push({
-          rfp,
-          projectId: project._id,
-          projectName: project.name,
-          projectStatus: project.status,
-        })
+    const docs = rfpData?.data || []
+    return docs
+      .map((rfp) => ({
+        rfp,
+        projectId: rfp.project_id,
+        projectName: rfp.project_name || 'Project',
+        projectStatus: rfp.project_status || 'active',
+      }))
+      .sort((a, b) => {
+        const ta = a.rfp.created_at ? new Date(a.rfp.created_at).getTime() : 0
+        const tb = b.rfp.created_at ? new Date(b.rfp.created_at).getTime() : 0
+        return tb - ta
       })
-    })
-    return items.sort((a, b) => {
-      const ta = a.rfp.created_at ? new Date(a.rfp.created_at).getTime() : 0
-      const tb = b.rfp.created_at ? new Date(b.rfp.created_at).getTime() : 0
-      return tb - ta
-    })
-  }, [projects, rfpQueries])
+  }, [rfpData?.data])
 
   const filtered = entries.filter((e) => {
     const q = search.toLowerCase()
@@ -81,8 +66,6 @@ export default function RfpLibrary() {
     )
   })
 
-  const rfpLoading = projectsLoading || rfpQueries.some((q) => q.isLoading)
-
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -91,17 +74,6 @@ export default function RfpLibrary() {
           <p className="text-muted-foreground">Every request for proposal across your projects</p>
         </div>
       </div>
-
-      <Card>
-        <CardContent className="flex items-start gap-3 py-4 text-sm text-muted-foreground">
-          <Info className="h-4 w-4 shrink-0 mt-0.5" />
-          <p>
-            This view is aggregated client-side from per-project RFP sources so the library is
-            immediately usable. A dedicated org-level <code>/rfps</code> endpoint is a tracked
-            backend gap and should replace this aggregation when available.
-          </p>
-        </CardContent>
-      </Card>
 
       <div className="relative">
         <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />

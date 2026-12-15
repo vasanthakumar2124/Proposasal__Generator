@@ -219,3 +219,33 @@ class TestRfpUpload:
         assert "RFP CONTEXT (auto-extracted)" in doc["client_input"]
         assert "Government Portal RFP" in doc["client_input"]
         assert "SOC 2 Type II" in doc["client_input"]
+
+    def test_org_rfps_lists_across_projects_and_isolates_tenants(self, client, auth):
+        p1 = create_project(client, auth)
+        p2 = client.post(
+            "/api/v1/projects",
+            json={"name": "Mobile Banking App", "description": "Fintech build", "project_type": "mobile_app"},
+            headers=auth["headers"],
+        ).json()["_id"]
+
+        upload_rfp(client, auth, p1, "RFP 1", filename="civic.txt")
+        upload_rfp(client, auth, p2, "RFP 2", filename="banking.txt")
+
+        auth_b = register(client, "Bob", f"bob_{uuid4().hex[:8]}@test.com", "Beta Inc")
+        pb = create_project(client, auth_b)
+        upload_rfp(client, auth_b, pb, "RFP B", filename="beta_secret.txt")
+
+        resp = client.get("/api/v2/rfps", headers=auth["headers"])
+        assert resp.status_code == 200, resp.text
+        items = resp.json()
+        assert len(items) == 2
+        filenames = {i["filename"] for i in items}
+        assert filenames == {"civic.txt", "banking.txt"}
+        by_file = {i["filename"]: i for i in items}
+        assert by_file["civic.txt"]["project_name"] == "Civic Platform"
+        assert by_file["banking.txt"]["project_name"] == "Mobile Banking App"
+        assert all(i.get("project_status") == "draft" for i in items)
+
+        resp_b = client.get("/api/v2/rfps", headers=auth_b["headers"])
+        assert resp_b.status_code == 200
+        assert [i["filename"] for i in resp_b.json()] == ["beta_secret.txt"]

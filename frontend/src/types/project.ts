@@ -117,6 +117,8 @@ export interface ComplianceMatrix {
 export interface RfpDocument {
   _id: string
   project_id: string
+  project_name?: string
+  project_status?: string
   filename: string
   status: string
   extraction: RfpExtraction

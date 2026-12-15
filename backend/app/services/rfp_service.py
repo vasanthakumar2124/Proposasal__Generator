@@ -300,6 +300,44 @@ class RfpService:
         ).sort("created_at", -1)
         return [self._public(doc) async for doc in cursor]
 
+    async def list_org_rfps(self, org_id: str, limit: int = 200) -> list[dict]:
+        """Single-query org-wide RFP listing enriched with batch-fetched project metadata."""
+        db = await get_database()
+        capped = min(max(int(limit), 1), 500)
+        docs = await (
+            db.rfps.find({"organization_id": org_id})
+            .sort("created_at", -1)
+            .limit(capped)
+            .to_list(capped)
+        )
+        if not docs:
+            return []
+
+        project_oids = []
+        for d in docs:
+            pid = d.get("project_id")
+            if isinstance(pid, str) and ObjectId.is_valid(pid):
+                project_oids.append(ObjectId(pid))
+
+        projects_by_id: dict[str, dict] = {}
+        if project_oids:
+            p_cursor = db.projects.find(
+                {"_id": {"$in": list(dict.fromkeys(project_oids))}, "organization_id": org_id},
+                {"name": 1, "status": 1},
+            )
+            async for proj in p_cursor:
+                projects_by_id[str(proj["_id"])] = proj
+
+        items = []
+        for doc in docs:
+            item = self._public(doc)
+            proj = projects_by_id.get(str(item.get("project_id") or ""))
+            if proj:
+                item["project_name"] = proj.get("name", "")
+                item["project_status"] = proj.get("status", "draft")
+            items.append(item)
+        return items
+
     async def delete_rfp(self, org_id: str, project_id: str, rfp_id: str) -> bool:
         result = await (await self._collection()).delete_one(
             {"_id": ObjectId(rfp_id), "organization_id": org_id, "project_id": project_id}
