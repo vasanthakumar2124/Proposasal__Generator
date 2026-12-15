@@ -104,6 +104,25 @@ def normalize_proposal(proposal: dict) -> dict:
         if architecture_svg:
             proposal["architecture_diagram_svg"] = architecture_svg
 
+    # Promote stored RFP traceability fields (compliance_matrix, compliance_clauses,
+    # deadlines) from proposal["requirements"] when not already attached to sections.
+    reqs_meta = proposal.get("requirements")
+    if isinstance(reqs_meta, dict):
+        matrix = reqs_meta.get("compliance_matrix")
+        clauses = reqs_meta.get("compliance_clauses")
+        if (isinstance(matrix, dict) and matrix.get("rows")) or (isinstance(clauses, list) and clauses):
+            req_sec = proposal.get("requirement_analysis")
+            if not isinstance(req_sec, dict):
+                req_sec = {"functional_requirements": req_sec} if isinstance(req_sec, list) else {}
+                proposal["requirement_analysis"] = req_sec
+            if isinstance(matrix, dict) and matrix.get("rows"):
+                req_sec.setdefault("compliance_matrix", matrix)
+            if isinstance(clauses, list) and clauses:
+                req_sec.setdefault("compliance_clauses", clauses)
+        deadlines = reqs_meta.get("deadlines")
+        if isinstance(deadlines, list) and deadlines and isinstance(proposal.get("timeline"), dict):
+            proposal["timeline"].setdefault("rfp_deadlines", deadlines)
+
     for key, value in list(proposal.items()):
         if key == "metadata":
             continue
@@ -151,6 +170,7 @@ def _normalize_section_dict(proposal: dict, key: str, data: dict) -> None:
             "gantt_chart": data.get("gantt_chart", ""),
             "milestones": data.get("milestones", data.get("phases", [])),
             "phases": data.get("phases", []),
+            **({"rfp_deadlines": data["rfp_deadlines"]} if data.get("rfp_deadlines") else {}),
         }
     elif key == "sla":
         proposal[key] = {
