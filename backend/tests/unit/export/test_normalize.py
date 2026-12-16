@@ -98,3 +98,26 @@ class TestNormalizeProposal:
         assert result["workflow_diagram_svg"] == "<svg>workflow</svg>"
         assert result["timeline_diagram_svg"] == "<svg>timeline</svg>"
         assert "diagram_data" not in result
+
+    def test_unicode_glyph_normalization_removes_black_box_chars(self):
+        from app.export.normalize import sanitize_export_text
+
+        raw = {
+            "metadata": {
+                "proposal_title": "Real\u2011time Traffic\u200b Monitor\u00ad",
+                "company_logo": "data:image/png;base64,ABC==",
+            },
+            "executive_summary": {
+                "business_overview": "High\u2011speed 24\u2010hour analytics\ufffd engine\u00a0v1.",
+            },
+        }
+        result = normalize_proposal(raw)
+        assert result["metadata"]["proposal_title"] == "Real-time Traffic Monitor"
+        assert result["metadata"]["company_logo"] == "data:image/png;base64,ABC=="
+        assert result["executive_summary"]["business_overview"] == "High-speed 24-hour analytics engine v1."
+
+        ascii_clean = sanitize_export_text("Phase 1 \u2014 Build \u2192 ₹50,000 \u201ctest\u201d", ascii_safe=True)
+        assert "\u2014" not in ascii_clean
+        assert "INR 50,000" in ascii_clean
+        assert '"test"' in ascii_clean
+        assert "->" in ascii_clean
