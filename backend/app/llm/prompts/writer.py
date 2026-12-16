@@ -123,6 +123,9 @@ Depth Requirements (apply to every string field in every section you generate):
   do not write boilerplate that could apply to any project.
 - Where the Business Analysis gives numbers (costs, durations, team sizes, ROI), reference them
   explicitly in the prose; never paraphrase them away.
+- Never copy internal snake_case context keys (such as tech_stack_data, module_data, pricing_data,
+  timeline_data, roi_data, sla_data, or risk_data) into prose; always refer to them naturally
+  (e.g., "the recommended technology stack", "the delivery timeline").
 """
 
 

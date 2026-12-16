@@ -6,6 +6,7 @@ import time
 from app.agents.base import BaseAgent
 from app.agents.context_packager import build_batch_context, maybe_split_batch
 from app.config.settings import settings
+from app.export.normalize import scrub_internal_jargon
 from app.llm.prompts import WRITER_SYSTEM_PROMPT, WRITER_BATCHES, build_writer_template
 from app.llm.tokenizer import estimate_tokens
 
@@ -225,4 +226,14 @@ class WriterAgent(BaseAgent):
                 + "exactly the listed fields. No markdown fences, no commentary, no trailing text."
             )
             result = self._llm_json(strict_prompt, complexity=complexity, max_tokens=max_tokens)
-        return result
+        return _scrub_draft_value(result)
+
+
+def _scrub_draft_value(val):
+    if isinstance(val, str):
+        return scrub_internal_jargon(val)
+    if isinstance(val, list):
+        return [_scrub_draft_value(item) for item in val]
+    if isinstance(val, dict):
+        return {k: _scrub_draft_value(v) for k, v in val.items()}
+    return val

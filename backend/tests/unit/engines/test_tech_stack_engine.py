@@ -64,3 +64,35 @@ class TestTechStackEngine:
         result = engine.run({"project_type": "web_app", "description": ""})
         assert result["rationale"]
         assert engine.llm.calls == []
+
+    def test_standard_web_app_excludes_unsolicited_ai_boilerplate(self):
+        result = self.engine.run({"project_type": "web_app", "description": "Corporate client portal with forms"})
+        names = {i["name"] for i in result["full_stack"]}
+        assert "PostgreSQL" in names
+        assert "LangGraph" not in names
+        assert "Qdrant" not in names
+        assert "Sentence Transformers" not in names
+        assert "ai_ml" not in result["technology_stack"]
+
+    def test_traffic_monitoring_overlay_selects_realtime_and_vision(self):
+        result = self.engine.run({
+            "project_type": "web_app",
+            "domain": "government",
+            "description": "Live city traffic monitoring with CCTV ANPR cameras, GPS corridor sensors, and real-time dashboards.",
+        })
+        names = {i["name"] for i in result["full_stack"]}
+        assert "WebSockets / MQTT Broker" in names
+        assert "TimescaleDB / PostGIS" in names
+        assert "Leaflet / Mapbox GL" in names
+        assert "OpenCV / ONNX Vision" in names
+        assert "LangGraph" not in names
+        assert "Event-Driven" in result["architecture_pattern"]
+
+    def test_genai_rag_signals_include_llm_and_qdrant(self):
+        result = self.engine.run({
+            "project_type": "web_app",
+            "description": "Enterprise RAG knowledge assistant with LLM semantic search over PDFs.",
+        })
+        names = {i["name"] for i in result["full_stack"]}
+        assert "Gemini / OpenAI / Groq" in names
+        assert "Qdrant" in names
