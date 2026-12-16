@@ -137,4 +137,22 @@ describe('ProposalDetail retry', () => {
     })
     expect(proposalsApi.generate).not.toHaveBeenCalled()
   })
+
+  it('switches into inline Split-Pane Editor mode for completed proposals', async () => {
+    vi.mocked(proposalsApi.get).mockResolvedValue({
+      data: {
+        ...ERROR_PROPOSAL.data,
+        _id: 'prop-draft-1',
+        status: 'draft',
+        error: null,
+        sections: { executive_summary: { business_overview: 'Ready' } },
+      },
+    } as never)
+
+    renderPage('prop-draft-1')
+    const splitBtn = await screen.findByRole('button', { name: /split-pane editor/i })
+    await userEvent.setup().click(splitBtn)
+
+    expect(await screen.findByRole('button', { name: /reader & collaboration/i })).toBeInTheDocument()
+  })
 })

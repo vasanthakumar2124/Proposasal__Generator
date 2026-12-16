@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useAppSelector } from '../store/hooks'
 import { proposalDocumentApi } from '../api/proposalDocument'
+import { useExportProposal } from '../hooks/useExportProposal'
 import type {
   DocumentResponse,
   ProposalSection,
@@ -21,13 +22,27 @@ import { Toast } from '../components/ui/Toast'
 import { useToast } from '../hooks/useToast'
 import { Skeleton } from '../components/ui/Skeleton'
 import { Button } from '../components/ui/Button'
-import { ArrowLeft, PanelLeftOpen, PanelLeftClose } from 'lucide-react'
+import { ArrowLeft, RefreshCw } from 'lucide-react'
 
-export default function ProposalEditor() {
-  const { id } = useParams<{ id: string }>()
+interface ProposalEditorProps {
+  proposalId?: string
+  defaultSplitPane?: boolean
+  onExportPdf?: () => void
+  exportingPdf?: boolean
+}
+
+export default function ProposalEditor({
+  proposalId,
+  defaultSplitPane = false,
+  onExportPdf,
+  exportingPdf,
+}: ProposalEditorProps = {}) {
+  const { id: routeId } = useParams<{ id: string }>()
+  const id = proposalId || routeId
   const navigate = useNavigate()
   const user = useAppSelector((s) => s.auth.user)
   const isReadOnly = user?.role === 'viewer'
+  const { exportProposal, exporting } = useExportProposal()
 
   const [document, setDocument] = useState<DocumentResponse | null>(null)
   const [sections, setSections] = useState<ProposalSection[]>([])
@@ -36,6 +51,10 @@ export default function ProposalEditor() {
   const [error, setError] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [splitPaneOpen, setSplitPaneOpen] = useState(defaultSplitPane)
+  const [liveHtml, setLiveHtml] = useState('')
+  const [liveLoading, setLiveLoading] = useState(false)
+  const [previewRefreshTick, setPreviewRefreshTick] = useState(0)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [designPanelOpen, setDesignPanelOpen] = useState(false)
@@ -98,18 +117,40 @@ export default function ProposalEditor() {
     return () => window.removeEventListener('beforeunload', handler)
   }, [hasUnsavedChanges])
 
-  // Refresh document from server
-  const refreshDocument = useCallback(async () => {
+  // Load live split-pane HTML preview whenever opened or saved
+  useEffect(() => {
+    if (!splitPaneOpen || !id) return
+    let active = true
+    setLiveLoading(true)
+    Promise.resolve(proposalDocumentApi.getPreview?.(id))
+      .then((res) => {
+        if (active && res && typeof res.data === 'string') {
+          setLiveHtml(res.data)
+        }
+      })
+      .catch(() => {
+        /* Keep previous HTML if refresh fails temporarily */
+      })
+      .finally(() => {
+        if (active) setLiveLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [splitPaneOpen, id, previewRefreshTick])
+
+  const handleExportPdf = useCallback(async () => {
+    if (onExportPdf) {
+      onExportPdf()
+      return
+    }
     if (!id) return
     try {
-      const res = await proposalDocumentApi.getDocument(id)
-      setDocument(res.data)
-      documentRef.current = res.data
-      setSections(res.data.sections_typed)
-    } catch {
-      // silent — refresh is best-effort
+      await exportProposal(id, 'pdf', document?.title)
+    } catch (err) {
+      addToast((err as Error)?.message || 'PDF export failed', 'error')
     }
-  }, [id])
+  }, [onExportPdf, id, exportProposal, document?.title, addToast])
 
   // Design customization update with debounce
   const handleDesignUpdate = useCallback(
@@ -128,6 +169,7 @@ export default function ProposalEditor() {
             setSections(res.data.sections_typed)
             setSaveStatus('saved')
             setHasUnsavedChanges(false)
+            setPreviewRefreshTick((n) => n + 1)
             setTimeout(() => setSaveStatus('idle'), 2000)
           })
           .catch((err) => {
@@ -162,6 +204,7 @@ export default function ProposalEditor() {
           setSections(res.data.sections_typed)
           setSaveStatus('saved')
           setHasUnsavedChanges(false)
+          setPreviewRefreshTick((n) => n + 1)
           setTimeout(() => setSaveStatus('idle'), 2000)
         })
         .catch((err) => {
@@ -188,6 +231,7 @@ export default function ProposalEditor() {
           setSections(res.data.sections_typed)
           setSaveStatus('saved')
           setHasUnsavedChanges(false)
+          setPreviewRefreshTick((n) => n + 1)
           setTimeout(() => setSaveStatus('idle'), 2000)
         })
         .catch((err) => {
@@ -253,6 +297,7 @@ export default function ProposalEditor() {
           documentRef.current = res.data
           setSections(res.data.sections_typed)
           setSaveStatus('saved')
+          setPreviewRefreshTick((n) => n + 1)
           setTimeout(() => setSaveStatus('idle'), 2000)
         })
         .catch((err) => {
@@ -355,6 +400,7 @@ export default function ProposalEditor() {
           setHasUnsavedChanges(false)
           setAiEditResult(null)
           setAiEditStatus('idle')
+          setPreviewRefreshTick((n) => n + 1)
           setTimeout(() => setSaveStatus('idle'), 2000)
           addToast('AI edit applied and saved', 'success')
         })
@@ -445,6 +491,10 @@ export default function ProposalEditor() {
         onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
         designPanelOpen={designPanelOpen}
         onToggleDesignPanel={() => setDesignPanelOpen(!designPanelOpen)}
+        splitPaneOpen={splitPaneOpen}
+        onToggleSplitPane={() => setSplitPaneOpen((prev) => !prev)}
+        onExportPdf={handleExportPdf}
+        exportingPdf={exportingPdf ?? exporting === 'pdf'}
       />
 
       <div className="flex-1 flex overflow-hidden">
@@ -588,6 +638,40 @@ export default function ProposalEditor() {
             onClick={() => setDesignPanelOpen(false)}
             aria-hidden="true"
           />
+        )}
+
+        {splitPaneOpen && (
+          <aside
+            aria-label="Live rendered preview pane"
+            className="hidden lg:flex w-1/2 min-w-[380px] flex-col border-l bg-muted/20"
+          >
+            <div className="flex items-center justify-between border-b bg-background px-4 py-2 text-xs font-medium text-muted-foreground">
+              <span>Live Rendered Preview (Synced on Save)</span>
+              <button
+                type="button"
+                onClick={() => setPreviewRefreshTick((n) => n + 1)}
+                className="inline-flex items-center gap-1 text-primary hover:underline"
+              >
+                <RefreshCw className={`h-3 w-3 ${liveLoading ? 'animate-spin' : ''}`} />
+                Refresh
+              </button>
+            </div>
+            <div className="flex-1 overflow-hidden bg-white p-2">
+              {liveLoading && !liveHtml ? (
+                <div className="p-4 space-y-3">
+                  <Skeleton className="h-8 w-48" />
+                  <Skeleton className="h-80 w-full" />
+                </div>
+              ) : (
+                <iframe
+                  title="Live Proposal Pane"
+                  srcDoc={liveHtml}
+                  className="w-full h-full border-0 rounded"
+                  sandbox="allow-same-origin"
+                />
+              )}
+            </div>
+          </aside>
         )}
       </div>
 

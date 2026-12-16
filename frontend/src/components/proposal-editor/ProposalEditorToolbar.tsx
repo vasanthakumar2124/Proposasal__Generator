@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
 import type { SaveStatus } from '../../types/proposalDocument'
-import { Eye, PanelLeft, Palette } from 'lucide-react'
+import { Eye, PanelLeft, Palette, Columns2, Download, RefreshCw } from 'lucide-react'
 
 interface ProposalEditorToolbarProps {
   title: string
@@ -15,6 +15,10 @@ interface ProposalEditorToolbarProps {
   onToggleSidebar: () => void
   designPanelOpen: boolean
   onToggleDesignPanel: () => void
+  splitPaneOpen?: boolean
+  onToggleSplitPane?: () => void
+  onExportPdf?: () => void
+  exportingPdf?: boolean
 }
 
 export function ProposalEditorToolbar({
@@ -28,6 +32,10 @@ export function ProposalEditorToolbar({
   onToggleSidebar,
   designPanelOpen,
   onToggleDesignPanel,
+  splitPaneOpen = false,
+  onToggleSplitPane,
+  onExportPdf,
+  exportingPdf = false,
 }: ProposalEditorToolbarProps) {
   const [editingTitle, setEditingTitle] = useState(false)
   const [draftTitle, setDraftTitle] = useState(title)
@@ -97,10 +105,31 @@ export function ProposalEditorToolbar({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
+        {onToggleSplitPane && (
+          <Button
+            variant={splitPaneOpen ? 'default' : 'outline'}
+            size="sm"
+            onClick={onToggleSplitPane}
+            aria-label={splitPaneOpen ? 'Hide live split pane' : 'Show live split pane'}
+          >
+            <Columns2 className="h-4 w-4 mr-1.5" />
+            Split View
+          </Button>
+        )}
         <Button variant="outline" size="sm" onClick={onPreview}>
           <Eye className="h-4 w-4 mr-1.5" />
           Preview
         </Button>
+        {onExportPdf && (
+          <Button variant="outline" size="sm" onClick={onExportPdf} disabled={exportingPdf}>
+            {exportingPdf ? (
+              <RefreshCw className="h-4 w-4 mr-1.5 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4 mr-1.5" />
+            )}
+            Export PDF
+          </Button>
+        )}
         {!isReadOnly && (
           <Button
             variant={designPanelOpen ? 'default' : 'outline'}
