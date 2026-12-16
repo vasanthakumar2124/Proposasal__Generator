@@ -29,6 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=builder /root/.local /root/.local
 ENV PATH=/root/.local/bin:$PATH
+ENV FASTEMBED_CACHE_PATH=/tmp/fastembed_cache
 
 COPY . .
 
