@@ -1,8 +1,11 @@
+import base64
 import logging
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from jinja2 import Environment, FileSystemLoader
 
+from app.config.constants import format_currency
 from app.config.settings import settings
 from app.export.normalize import _sanitize_export_data
 from app.export.renderers.base import BaseRenderer
@@ -31,10 +34,28 @@ class HTMLPDFRenderer(BaseRenderer):
 
     def __init__(self):
         self.env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)))
+        self.env.globals["format_money"] = format_currency
+
+    @staticmethod
+    def _build_watermark_uri(company_name: str) -> str:
+        label = escape((company_name or "CONFIDENTIAL").strip()[:32].upper())
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 520">'
+            '<text x="260" y="268" text-anchor="middle" '
+            'font-family="Arial,sans-serif" font-size="38" font-weight="700" '
+            'fill="#1e3a8a" fill-opacity="0.045" '
+            f'transform="rotate(-34 260 260)">{label}</text>'
+            "</svg>"
+        )
+        encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+        return f"data:image/svg+xml;base64,{encoded}"
 
     def _prepare_context(self, proposal: dict) -> dict:
         sections = _sanitize_export_data(proposal.get("sections", proposal))
         metadata = _sanitize_export_data(proposal.get("metadata", proposal.get("proposal_metadata", {})))
+        pricing_currency = (sections.get("pricing") or {}).get("currency") if isinstance(sections.get("pricing"), dict) else None
+        if pricing_currency and not metadata.get("currency"):
+            metadata = {**metadata, "currency": pricing_currency}
 
         section_order = section_order_from_rules()
         include_diagrams = settings.ENABLE_DIAGRAMS_APPENDIX
@@ -65,6 +86,7 @@ class HTMLPDFRenderer(BaseRenderer):
         return {
             "css": css,
             "metadata": metadata,
+            "watermark_uri": self._build_watermark_uri(str(metadata.get("company_name") or "")),
             "toc_entries": toc_entries,
             "section_order": section_order,
             "include_diagrams_appendix": include_diagrams,

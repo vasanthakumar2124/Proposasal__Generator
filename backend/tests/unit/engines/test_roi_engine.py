@@ -24,3 +24,16 @@ class TestROIEngine:
                 "automation_data": {},
             })
             assert result["roi_percentage"] is not None
+
+    def test_positive_roi_across_all_industries_and_high_monthly_cost(self):
+        for industry in ["healthcare", "erp", "crm", "government", "custom"]:
+            result = self.engine.run({
+                "industry_data": {"industry": industry},
+                "pricing_data": {"one_time_cost": 45000, "monthly_cost": 3500, "currency": "INR"},
+                "automation_data": {},
+            })
+            assert result["roi_percentage"] > 0
+            assert result["three_year_roi_pct"] > 0
+            assert 1 <= result["payback_period_months"] <= 36
+            assert result["currency"] == "INR"
+            assert any("\u20b9" in str(m["value"]) for m in result["roi_metrics"])

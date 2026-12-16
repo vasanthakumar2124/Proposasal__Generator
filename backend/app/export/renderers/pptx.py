@@ -24,10 +24,11 @@ class PPTXRenderer(BaseRenderer):
         prs.slide_width = Inches(13.333)
         prs.slide_height = Inches(7.5)
 
-        self._add_cover_slide(prs, proposal.get("metadata", {}))
+        meta = proposal.get("metadata", {})
+        self._add_cover_slide(prs, meta)
 
         for key, title, data in iter_renderable_sections(proposal):
-            self._add_section_slide(prs, title, build_section_blocks(key, data))
+            self._add_section_slide(prs, title, build_section_blocks(key, data, currency=meta.get("currency", "USD")))
 
         path = Path(output_path).with_suffix(".pptx")
         prs.save(str(path))

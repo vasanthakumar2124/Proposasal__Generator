@@ -70,3 +70,14 @@ class TestPricingEngine:
         })
         assert enterprise["pricing_tier"] == "enterprise"
         assert basic["pricing_tier"] == "basic"
+
+    def test_currency_formatting_propagates_to_payment_options(self):
+        result = self.engine.run({
+            "currency": "INR",
+            "module_data": {"modules": [{"name": "Traffic Feed"}]},
+            "feature_data": {"recommended_features": []},
+            "industry_data": {"complexity": "medium"},
+        })
+        assert result["currency"] == "INR"
+        monthly_opt = next(o for o in result["payment_options"] if o["type"] == "Monthly Subscription")
+        assert "\u20b9" in monthly_opt["description"]
