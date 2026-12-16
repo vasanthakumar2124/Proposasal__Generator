@@ -77,6 +77,8 @@ DEFAULT_KNOWLEDGE = {
         {"content": "SOC 2 compliance requires security, availability, processing integrity, confidentiality, and privacy controls. Relevant for SaaS platforms handling customer data.", "metadata": {"industry": "saas"}},
         {"content": "ERP systems typically require integration with existing accounting, inventory, HR, and CRM systems. Key considerations include data migration, user training, and business process reengineering.", "metadata": {"industry": "erp"}},
         {"content": "EdTech platforms must comply with FERPA/COPPA for student data privacy. Requirements include parent consent, data encryption, and restricted data access.", "metadata": {"industry": "edtech"}},
+        {"content": "Government and smart-city digital platforms require WCAG 2.1 accessibility, role-based audit trails, open-standards APIs, high-availability SLA commitments, and strict citizen data protection.", "metadata": {"industry": "government"}},
+        {"content": "Intelligent traffic monitoring and mobility corridors rely on low-latency sensor/camera ingestion, GIS spatial views, automated anomaly alerts, and tamper-evident incident logs.", "metadata": {"industry": "traffic"}},
     ],
     "best_practices": [
         {"content": "Agile methodology with 2-week sprints is recommended for most web development projects. Daily standups, sprint planning, and retrospectives ensure continuous delivery.", "metadata": {"category": "methodology"}},
@@ -100,12 +102,14 @@ DEFAULT_KNOWLEDGE = {
         {"content": "AI/ML integration: Retrieval-augmented generation over domain corpora, embedding-based semantic search, guardrails for hallucination control, LLM evals in CI.", "metadata": {"stack": "ai"}},
         {"content": "Cloud-native deployment: Kubernetes with Helm, infrastructure as code via Terraform, observability with Prometheus/Grafana/OpenTelemetry, zero-downtime rolling deploys.", "metadata": {"stack": "devops"}},
         {"content": "Mobile strategy: React Native or Flutter for cross-platform, offline-first sync, push notifications, app store compliance and staged rollouts.", "metadata": {"stack": "mobile"}},
+        {"content": "Real-time telemetry stack: WebSocket/MQTT broker ingestion, TimescaleDB/PostGIS time-series and spatial indexing, Redis pub/sub streams, and Grafana operational dashboards.", "metadata": {"stack": "realtime"}},
     ],
     "case_studies": [
         {"content": "Logistics CRM implementation: reduced onboarding cycle from 21 to 5 days via automated KYC and workflow engine; 200 users adopted the platform within one quarter.", "metadata": {"industry": "logistics", "outcome": "process_efficiency"}},
         {"content": "Healthcare portal rollout: patient self-service cut call-center volume 45% while HIPAA-aligned audit logging satisfied provider compliance review.", "metadata": {"industry": "healthcare", "outcome": "compliance"}},
         {"content": "Fintech payment migration: PCI DSS-aligned card processing with tokenization, fraud rules engine, and 99.95% uptime during a 4-month staged cutover.", "metadata": {"industry": "fintech", "outcome": "migration"}},
         {"content": "EdTech analytics upgrade: 120k-student platform added real-time dashboards and FERPA-safe role scoping, improving retention 12% year over year.", "metadata": {"industry": "edtech", "outcome": "analytics"}},
+        {"content": "Municipal corridor monitoring platform: unified 400+ intersection feeds with real-time congestion alerts and SLA reporting, cutting incident response time 35%.", "metadata": {"industry": "government", "outcome": "monitoring"}},
     ],
     "compliance_standards": [
         {"content": "GDPR: consent records, data mapping, right to erasure flows, 72-hour breach notification, and DPIA for high-risk processing.", "metadata": {"standard": "gdpr"}},
