@@ -48,9 +48,19 @@ export default function ProjectHub() {
 
   const { data: rfpData } = useQuery({
     queryKey: ['project-rfp', id],
-    queryFn: () => (typeof rfpApi?.getLatest === 'function' ? rfpApi.getLatest(id as string) : Promise.resolve(null)),
+    queryFn: async () => {
+      if (typeof rfpApi?.getLatest !== 'function') return null
+      try {
+        return await rfpApi.getLatest(id as string)
+      } catch (err: unknown) {
+        if ((err as { response?: { status?: number } })?.response?.status === 404) return null
+        throw err
+      }
+    },
     enabled: !!id,
     retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 30_000,
   })
 
   const [form, setForm] = useState<ProjectHubUpdate>({})
@@ -142,8 +152,8 @@ export default function ProjectHub() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <Button variant="ghost" onClick={() => (id ? navigate(`/projects/${id}`) : navigate('/projects'))} className="mb-2 -ml-3">
-            <ArrowLeft className="h-4 w-4 mr-2" /> Back to Project
+          <Button variant="ghost" onClick={() => navigate('/projects')} className="mb-2 -ml-3">
+            <ArrowLeft className="h-4 w-4 mr-2" /> Back to Projects
           </Button>
           <div className="flex items-center gap-3">
             <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">

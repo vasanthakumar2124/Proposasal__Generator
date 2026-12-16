@@ -53,6 +53,7 @@ sendgrid==6.11.0
 
 # Background Tasks
 celery==5.4.0
+kombu==5.4.2
 
 # Monitoring & Logging
 prometheus-client==0.21.1
