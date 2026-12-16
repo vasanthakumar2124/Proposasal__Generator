@@ -93,3 +93,41 @@ class TestDiagramEngine:
         assert result["mermaid_timeline"].startswith("gantt")
         assert "Plan" in result["mermaid_timeline"]
         assert "Build" in result["mermaid_timeline"]
+
+    def test_architecture_svg_uses_flat_tech_stack_and_modules_without_leaks(self):
+        result = self.engine.run({
+            "domain": "traffic",
+            "module_data": {
+                "modules": [
+                    {"name": "Camera Feed Ingest", "description": "RTSP stream ingestion"},
+                    {"name": "Incident Detector", "description": "Congestion alerts"},
+                ]
+            },
+            "tech_stack_data": {"frontend": ["React"], "backend": ["FastAPI"]},
+            "timeline_data": {},
+        })
+        arch = result["architecture_svg"]
+        assert "React" in arch
+        assert "FastAPI" in arch
+        assert "Camera Feed Ingest" in arch
+        assert "Incident Detector" in arch
+        assert "Domain Functional Modules" in arch
+        assert "Qdrant" not in arch
+        assert "Proposal" not in arch
+
+    def test_workflow_wraps_many_modules_and_validates_xml(self):
+        import xml.etree.ElementTree as ET
+
+        modules = [{"name": f"Module {i}", "description": f"Step {i} details"} for i in range(1, 7)]
+        result = self.engine.run({
+            "domain": "healthcare",
+            "module_data": {"modules": modules},
+            "tech_stack_data": {},
+            "timeline_data": {"phases": [{"name": "Discovery", "duration_weeks": 3, "deliverables": ["PRD"]}]},
+        })
+        for key in ("workflow_svg", "architecture_svg", "timeline_svg"):
+            ET.fromstring(result[key])
+        assert "06" in result["workflow_svg"]
+        assert "Step 1 details" in result["workflow_svg"]
+        assert "Healthcare" in result["workflow_svg"]
+        assert "3 Weeks Total" in result["timeline_svg"]
