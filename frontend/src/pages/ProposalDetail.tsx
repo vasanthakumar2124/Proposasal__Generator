@@ -1,19 +1,23 @@
-import { useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { lazy, Suspense, useState } from 'react'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { useProposal } from '../hooks/useProposals'
 import { useExportProposal } from '../hooks/useExportProposal'
 import { useToast } from '../hooks/useToast'
 import { proposalsApi } from '../api/proposals'
+import { waitForProposalGeneration } from '../lib/generationStream'
 import { Toast } from '../components/ui/Toast'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
-import { ArrowLeft, FileText, Download, FileDown, AlertTriangle, PenSquare, Loader2 } from 'lucide-react'
+import { ArrowLeft, FileText, Download, FileDown, AlertTriangle, PenSquare, Loader2, Columns2, BookOpenCheck } from 'lucide-react'
 import VersionHistory from '../components/proposal/VersionHistory'
 import StatusControl from '../components/proposal/StatusControl'
 import OutcomeControl from '../components/proposal/OutcomeControl'
 import CommentsPanel from '../components/proposal/CommentsPanel'
 import SharePanel from '../components/proposal/SharePanel'
+
+const ProposalEditor = lazy(() => import('./ProposalEditor'))
 
 const STATUS_COLORS: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-800',
@@ -69,50 +73,27 @@ function SectionRenderer({ data, depth = 0 }: { data: unknown; depth?: number })
   return null
 }
 
-function waitForGeneration(id: string, timeoutMs: number): Promise<{ status: string; error?: string } | null> {
-  return new Promise((resolve) => {
-    const token = localStorage.getItem('access_token')
-    const base = import.meta.env.VITE_API_URL || '/api/v1'
-    const es = new EventSource(`${base}/realtime/proposals/${id}/events?token=${encodeURIComponent(token || '')}`)
-    const deadline = Date.now() + timeoutMs
-    const timer = setTimeout(() => {
-      es.close()
-      resolve(null)
-    }, Math.max(0, deadline - Date.now()))
-
-    const done = (status: string, error?: string) => {
-      clearTimeout(timer)
-      es.close()
-      resolve({ status, error })
-    }
-
-    es.addEventListener('connected', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data)
-        if (data.status !== 'processing') done(data.status, data.error)
-      } catch { /* ignore */ }
-    })
-    es.addEventListener('status', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data)
-        if (data.status !== 'processing') done(data.status, data.error)
-      } catch { /* ignore */ }
-    })
-    es.onerror = () => {
-      clearTimeout(timer)
-      es.close()
-      resolve(null)
-    }
-  })
-}
-
 export default function ProposalDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const queryClient = useQueryClient()
+  const isSplitEdit = searchParams.get('mode') === 'edit'
   const { data, isLoading, error } = useProposal(id!)
   const { exportProposal, exporting, exportError, setExportError } = useExportProposal()
   const { toasts, addToast, removeToast } = useToast()
   const [retrying, setRetrying] = useState(false)
+
+  const switchMode = (mode: 'view' | 'edit') => {
+    const next = new URLSearchParams(searchParams)
+    if (mode === 'view') {
+      next.delete('mode')
+      queryClient.invalidateQueries({ queryKey: ['proposal', id] })
+    } else {
+      next.set('mode', 'edit')
+    }
+    setSearchParams(next, { replace: true })
+  }
 
   const proposal = data?.data
   const sections = proposal?.sections || {}
@@ -145,25 +126,7 @@ export default function ProposalDetail() {
         crypto.randomUUID(),
       )
       const newId = result.data._id
-      const deadline = Date.now() + 15 * 60 * 1000
-      let outcome = await waitForGeneration(newId, 15 * 60 * 1000)
-      if (!outcome) {
-        while (Date.now() < deadline) {
-          const p = await proposalsApi.get(newId)
-          const status = p.data.status
-          if (status !== 'processing') {
-            outcome = { status, error: p.data.error ?? undefined }
-            break
-          }
-          await new Promise((r) => setTimeout(r, 3000))
-        }
-      }
-      if (!outcome || outcome.status === 'processing') {
-        throw new Error('Generation timed out')
-      }
-      if (outcome.status === 'error') {
-        throw new Error(outcome.error || 'Generation failed')
-      }
+      await waitForProposalGeneration(newId, 15 * 60 * 1000)
       navigate(`/proposals/${newId}`)
     } catch (err) {
       addToast((err as Error)?.message || 'Retry failed')
@@ -221,6 +184,45 @@ export default function ProposalDetail() {
     )
   }
 
+  if (isSplitEdit) {
+    return (
+      <div className="flex flex-col h-[calc(100vh-5rem)] space-y-3">
+        {toasts.map((t) => (
+          <Toast key={t.id} id={t.id} message={t.message} type={t.type} onClose={removeToast} />
+        ))}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => navigate('/history')}>
+              <ArrowLeft className="h-4 w-4 mr-1.5" /> Back
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => switchMode('view')}>
+              <BookOpenCheck className="h-4 w-4 mr-1.5" /> Reader &amp; Collaboration
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusControl proposalId={id!} status={proposal.status} />
+            <Button variant="outline" size="sm" onClick={() => handleExport('pdf')} disabled={exporting === 'pdf'}>
+              <Download className="h-4 w-4 mr-1" /> PDF
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => handleExport('docx')} disabled={exporting === 'docx'}>
+              <FileDown className="h-4 w-4 mr-1" /> DOCX
+            </Button>
+          </div>
+        </div>
+        <div className="flex-1 min-h-0 rounded-lg border bg-background overflow-hidden">
+          <Suspense fallback={<Skeleton className="h-full w-full" />}>
+            <ProposalEditor
+              proposalId={id}
+              defaultSplitPane
+              onExportPdf={() => handleExport('pdf')}
+              exportingPdf={exporting === 'pdf'}
+            />
+          </Suspense>
+        </div>
+      </div>
+    )
+  }
+
   const diagramData = (sections as Record<string, unknown>)['diagram_data'] as Record<string, string> | undefined
 
   const displaySections = Object.entries(sections).filter(
@@ -253,8 +255,11 @@ export default function ProposalDetail() {
       <div className="flex flex-wrap gap-2">
         <StatusControl proposalId={id!} status={proposal.status} />
         <OutcomeControl proposalId={id!} outcome={proposal.outcome || 'pending'} />
-        <Button variant="default" size="sm" onClick={() => navigate(`/proposals/${id}/edit`)}>
-          <PenSquare className="h-4 w-4 mr-1" /> Edit
+        <Button variant="default" size="sm" onClick={() => switchMode('edit')}>
+          <Columns2 className="h-4 w-4 mr-1" /> Split-Pane Editor
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => navigate(`/proposals/${id}/edit`)}>
+          <PenSquare className="h-4 w-4 mr-1" /> Fullscreen Edit
         </Button>
         <Button variant="outline" size="sm" onClick={() => handleExport('html')} disabled={exporting === 'html'}>
           <FileText className="h-4 w-4 mr-1" /> HTML

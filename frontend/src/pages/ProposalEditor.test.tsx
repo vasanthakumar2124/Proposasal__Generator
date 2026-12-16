@@ -300,4 +300,25 @@ describe('ProposalEditor', () => {
       expect(screen.getByRole('textbox', { name: /business overview/i })).toBeInTheDocument()
     })
   })
+
+  it('toggles live split-pane preview and exposes Export PDF button', async () => {
+    vi.mocked(proposalDocumentApi.getPreview).mockResolvedValue({
+      data: '<html><body><h1>Rendered Split Doc</h1></body></html>',
+    } as never)
+
+    renderEditor()
+    await waitFor(() => {
+      expect(screen.getByText('Test Proposal')).toBeInTheDocument()
+    })
+
+    expect(screen.getByRole('button', { name: /export pdf/i })).toBeInTheDocument()
+    const splitBtn = screen.getByRole('button', { name: /show live split pane/i })
+    await userEvent.setup().click(splitBtn)
+
+    expect(await screen.findByLabelText('Live rendered preview pane')).toBeInTheDocument()
+    expect(screen.getByTitle('Live Proposal Pane')).toHaveAttribute(
+      'srcDoc',
+      '<html><body><h1>Rendered Split Doc</h1></body></html>',
+    )
+  })
 })
