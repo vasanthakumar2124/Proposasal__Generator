@@ -51,6 +51,7 @@ function renderHub() {
       <MemoryRouter initialEntries={['/projects/proj-1/hub']}>
         <Routes>
           <Route path="/projects/:id/hub" element={<ProjectHub />} />
+          <Route path="/projects" element={<div>PROJECTS LIST PAGE</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -156,5 +157,13 @@ describe('ProjectHub', () => {
     expect(payload.client_input).toContain('[RFP Compliance Gaps to Address]')
     expect(payload.client_input).toContain('[REQ-02] SOC2 Type II audit trail export')
     expect(screen.getByRole('button', { name: /open 3-step guided wizard/i })).toBeInTheDocument()
+  })
+
+  it('navigates back to /projects when clicking Back to Projects', async () => {
+    vi.mocked(projectHubApi.getHub).mockResolvedValue({ data: HUB } as never)
+    renderHub()
+    await screen.findByText('Acme Portal')
+    fireEvent.click(screen.getByRole('button', { name: /back to projects/i }))
+    expect(await screen.findByText('PROJECTS LIST PAGE')).toBeInTheDocument()
   })
 })

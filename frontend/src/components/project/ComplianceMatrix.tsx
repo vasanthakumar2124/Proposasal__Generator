@@ -19,9 +19,18 @@ export default function ComplianceMatrix({ projectId }: { projectId: string }) {
 
   const { data, isLoading } = useQuery({
     queryKey: ['project-rfp', projectId],
-    queryFn: () => rfpApi.getLatest(projectId),
+    queryFn: async () => {
+      try {
+        return await rfpApi.getLatest(projectId)
+      } catch (err: unknown) {
+        if ((err as { response?: { status?: number } })?.response?.status === 404) return null
+        throw err
+      }
+    },
     enabled: !!projectId,
     retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 30_000,
   })
 
   const uploadMutation = useMutation({

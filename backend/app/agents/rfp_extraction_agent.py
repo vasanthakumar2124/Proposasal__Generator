@@ -27,9 +27,9 @@ class RfpExtractionAgent(BaseAgent):
         if not document or not document.strip():
             return self._fallback(fallback_title)
 
-        prompt = f"{RFP_SYSTEM_PROMPT}\n\n{RFP_EXTRACTION_TEMPLATE.format(document=document[:60000])}"
+        prompt = f"{RFP_SYSTEM_PROMPT}\n\n{RFP_EXTRACTION_TEMPLATE.format(document=document[:36000])}"
         try:
-            result = self._llm_json(prompt, complexity="medium", max_tokens=3000, preferred_providers=RFP_PROVIDER_CHAIN)
+            result = self._llm_json(prompt, complexity="medium", max_tokens=6144, preferred_providers=RFP_PROVIDER_CHAIN)
         except Exception as e:
             logger.error("RFP extraction LLM call failed, using fallback: %s", e)
             return self._fallback(fallback_title)

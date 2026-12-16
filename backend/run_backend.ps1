@@ -26,8 +26,16 @@ Start-Process $py -ArgumentList '-m', 'uvicorn', 'app.main:app', '--host', '0.0.
     -WorkingDirectory $PSScriptRoot -WindowStyle Hidden `
     -RedirectStandardOutput $log -RedirectStandardError $err
 
-Start-Sleep -Seconds 8
-$ok = Invoke-WebRequest -Uri "http://localhost:8000/health" -UseBasicParsing -TimeoutSec 8 -ErrorAction SilentlyContinue
+$ok = $null
+for ($i = 0; $i -lt 35; $i++) {
+    Start-Sleep -Seconds 1
+    try {
+        $ok = Invoke-WebRequest -Uri "http://localhost:8000/health" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+        if ($ok.StatusCode -eq 200) { break }
+    } catch {
+        $ok = $null
+    }
+}
 if ($ok -and $ok.StatusCode -eq 200) {
     Write-Output "Server up: $($ok.Content)"
 } else {

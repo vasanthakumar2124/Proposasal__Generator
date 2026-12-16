@@ -150,13 +150,22 @@ class LLMClient:
     def _call_groq(self, model: str, prompt: str, max_tokens: int, temperature: float) -> tuple[str, int, int]:
         from groq import Groq
         client = Groq(api_key=settings.GROQ_API_KEY)
+        extra_body = None
+        if "gpt-oss" in model:
+            # Cap reasoning tokens on OSS models so completion budget goes to JSON output.
+            extra_body = {"reasoning_effort": "low"}
+        elif "qwen" in model:
+            extra_body = {"reasoning_effort": "none"}
         try:
-            response = client.chat.completions.create(
-                model=model,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=temperature,
-                max_tokens=max_tokens,
-            )
+            kwargs = {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            }
+            if extra_body is not None:
+                kwargs["extra_body"] = extra_body
+            response = client.chat.completions.create(**kwargs)
         except Exception as e:
             # Detect413 request-too-large errors — these should NOT be retried
             # with the same payload (the provider tokenizer counts more tokens
@@ -197,14 +206,19 @@ class LLMClient:
         # max_output_tokens.  Pad generously so the actual response text is
         # not starved.  The caller's max_tokens is the desired *output*
         # budget; we add headroom for internal reasoning.
-        padded_max = max_tokens + 1024
+        padded_max = max_tokens if json_mode else max_tokens + 1024
 
-        config = types.GenerateContentConfig(
-            temperature=temperature,
-            max_output_tokens=padded_max,
-        )
+        config_kwargs = {
+            "temperature": temperature,
+            "max_output_tokens": padded_max,
+        }
         if json_mode:
-            config.response_mime_type = "application/json"
+            config_kwargs["response_mime_type"] = "application/json"
+            if hasattr(types, "ThinkingConfig"):
+                # Disable chain-of-thought reasoning on structured JSON calls to keep latency low.
+                config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+
+        config = types.GenerateContentConfig(**config_kwargs)
 
         chat = client.chats.create(model=model)
         response = chat.send_message(prompt, config=config)
