@@ -121,3 +121,17 @@ class TestNormalizeProposal:
         assert "INR 50,000" in ascii_clean
         assert '"test"' in ascii_clean
         assert "->" in ascii_clean
+
+    def test_normalize_scrubs_internal_context_key_leaks(self):
+        raw = {
+            "executive_summary": {
+                "business_overview": "Costs follow pricing_data and the tech_stack_data with roi_data targets.",
+            }
+        }
+        result = normalize_proposal(raw)
+        overview = result["executive_summary"]["business_overview"]
+        assert "pricing_data" not in overview
+        assert "tech_stack_data" not in overview
+        assert "roi_data" not in overview
+        assert "the recommended technology stack" in overview
+        assert "the the" not in overview

@@ -47,11 +47,45 @@ _ASCII_EXTRA_REPLACEMENTS = str.maketrans({
 })
 
 
+_INTERNAL_KEY_REPLACEMENTS = {
+    "tech_stack_data": "the recommended technology stack",
+    "module_data": "the planned module scope",
+    "pricing_data": "the investment breakdown",
+    "timeline_data": "the project timeline",
+    "roi_data": "the ROI projections",
+    "sla_data": "the service-level commitments",
+    "support_data": "the support plan",
+    "team_data": "the delivery team",
+    "risk_data": "the risk mitigation register",
+    "industry_data": "industry benchmarks",
+    "proposal_summary": "the project summary",
+    "business_context_json": "the business analysis",
+    "requirements_json": "the project requirements",
+    "company_profile_json": "the company profile",
+}
+
+_INTERNAL_KEY_RE = re.compile(
+    r"\b(?:the\s+)?(" + "|".join(re.escape(k) for k in _INTERNAL_KEY_REPLACEMENTS) + r")\b",
+    flags=re.IGNORECASE,
+)
+
+
+def scrub_internal_jargon(text: str) -> str:
+    """Replace accidentally echoed internal schema key names with natural prose."""
+    if not text or "_" not in text:
+        return text
+    return _INTERNAL_KEY_RE.sub(
+        lambda m: _INTERNAL_KEY_REPLACEMENTS.get(m.group(1).lower(), m.group(0)),
+        text,
+    )
+
+
 def sanitize_export_text(text: str, ascii_safe: bool = False) -> str:
-    """Normalize problematic LLM/PDF Unicode glyphs that render as black boxes."""
+    """Normalize problematic LLM/PDF Unicode glyphs and scrub leaked schema keys."""
     if not text:
         return text
-    cleaned = text.translate(_UNICODE_REPLACEMENTS)
+    cleaned = scrub_internal_jargon(text)
+    cleaned = cleaned.translate(_UNICODE_REPLACEMENTS)
     cleaned = "".join(ch for ch in cleaned if ord(ch) >= 32 or ch in "\n\r\t")
     if ascii_safe:
         cleaned = cleaned.translate(_ASCII_EXTRA_REPLACEMENTS)

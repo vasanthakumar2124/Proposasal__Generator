@@ -154,3 +154,23 @@ class TestWriterAgentBatching:
         for prompt in self.llm.calls:
             assert "SHOULD_NOT_APPEAR" not in prompt
             assert "PRUNED_FEATURE" not in prompt
+
+    def test_writer_scrubs_internal_context_keys_from_llm_output(self):
+        class LeakyLLM(FakeLLM):
+            def generate_json(self, prompt, complexity="simple", max_tokens=2048):
+                self.calls.append(prompt)
+                if '"proposed_solution": {' in prompt:
+                    return {
+                        "proposed_solution": {"architecture": "Uses tech_stack_data and module_data components."},
+                        "security": {"authentication": "JWT"},
+                        "terms": {"confidentiality": "Standard"},
+                    }
+                return super().generate_json(prompt, complexity=complexity, max_tokens=max_tokens)
+
+        agent = WriterAgent(LeakyLLM())
+        draft = agent.run(self._state())["proposal_draft"]
+        arch = draft["proposed_solution"]["architecture"]
+        assert "tech_stack_data" not in arch
+        assert "module_data" not in arch
+        assert "the recommended technology stack" in arch
+        assert "the planned module scope" in arch

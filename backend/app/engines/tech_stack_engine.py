@@ -1,3 +1,4 @@
+import copy
 import json
 import logging
 
@@ -12,35 +13,26 @@ STACK_TEMPLATES = {
             {"name": "React 19", "category": "Framework", "description": "Component-based UI library with hooks and server components"},
             {"name": "TypeScript", "category": "Language", "description": "Type-safe JavaScript superset"},
             {"name": "Tailwind CSS", "category": "Styling", "description": "Utility-first CSS framework"},
-            {"name": "React Query", "category": "State Management", "description": "Server state management and caching"},
-            {"name": "Redux Toolkit", "category": "State Management", "description": "Client state management"},
+            {"name": "React Query", "category": "State Management", "description": "Server state synchronization and caching"},
         ],
         "backend": [
             {"name": "Python 3.12+", "category": "Language", "description": "High-level programming language"},
             {"name": "FastAPI", "category": "Framework", "description": "Async Python web framework with OpenAPI"},
-            {"name": "LangGraph", "category": "AI Orchestration", "description": "Stateful agent workflow orchestration"},
-            {"name": "Celery", "category": "Task Queue", "description": "Distributed task queue for background jobs"},
+            {"name": "Pydantic", "category": "Validation", "description": "Strict schema validation and serialization"},
         ],
         "database": [
-            {"name": "MongoDB", "category": "Primary Database", "description": "Document database for flexible schemas"},
-            {"name": "Redis", "category": "Cache & Queue", "description": "In-memory cache and message broker"},
-            {"name": "Qdrant", "category": "Vector Database", "description": "Vector similarity search for RAG"},
+            {"name": "PostgreSQL", "category": "Primary Database", "description": "ACID-compliant relational database"},
+            {"name": "Redis", "category": "Cache & Broker", "description": "In-memory cache and real-time pub/sub"},
         ],
         "cloud": [
-            {"name": "Docker", "category": "Containerization", "description": "Application containerization"},
-            {"name": "Kubernetes", "category": "Orchestration", "description": "Container orchestration (production)"},
-            {"name": "AWS / GCP / Azure", "category": "Cloud Provider", "description": "Cloud infrastructure provider"},
-            {"name": "Cloudflare", "category": "CDN & Security", "description": "Content delivery and DDoS protection"},
-        ],
-        "ai_ml": [
-            {"name": "OpenAI / Groq", "category": "LLM Provider", "description": "Large language model API access"},
-            {"name": "Sentence Transformers", "category": "Embeddings", "description": "Text embedding generation for RAG"},
-            {"name": "LangChain", "category": "AI Framework", "description": "LLM application framework"},
+            {"name": "Docker", "category": "Containerization", "description": "Reproducible application containers"},
+            {"name": "AWS / GCP / Azure", "category": "Cloud Provider", "description": "Managed cloud infrastructure"},
+            {"name": "Cloudflare", "category": "CDN & Security", "description": "Edge caching, WAF, and DDoS protection"},
         ],
         "devops": [
             {"name": "GitHub Actions", "category": "CI/CD", "description": "Automated build, test, and deployment"},
             {"name": "Terraform", "category": "IaC", "description": "Infrastructure as Code"},
-            {"name": "Prometheus + Grafana", "category": "Monitoring", "description": "Metrics collection and visualization"},
+            {"name": "Prometheus + Grafana", "category": "Monitoring", "description": "Metrics collection and alerting"},
         ],
     },
     "mobile_app": {
@@ -52,7 +44,7 @@ STACK_TEMPLATES = {
         "backend": [
             {"name": "Python 3.12+", "category": "Language", "description": "High-level programming language"},
             {"name": "FastAPI", "category": "Framework", "description": "Async Python REST API framework"},
-            {"name": "Firebase", "category": "Backend Service", "description": "Auth, push notifications, analytics"},
+            {"name": "Firebase", "category": "Backend Service", "description": "Auth, push notifications, mobile analytics"},
         ],
         "database": [
             {"name": "PostgreSQL", "category": "Primary Database", "description": "Relational database for structured data"},
@@ -61,9 +53,6 @@ STACK_TEMPLATES = {
         "cloud": [
             {"name": "Docker", "category": "Containerization", "description": "Application containerization"},
             {"name": "AWS / GCP", "category": "Cloud Provider", "description": "Cloud infrastructure provider"},
-        ],
-        "ai_ml": [
-            {"name": "OpenAI API", "category": "LLM Provider", "description": "Large language model API access"},
         ],
         "devops": [
             {"name": "GitHub Actions", "category": "CI/CD", "description": "Automated build, test, and deployment"},
@@ -83,18 +72,13 @@ STACK_TEMPLATES = {
             {"name": "Stripe", "category": "Payments", "description": "Subscription billing and payment processing"},
         ],
         "database": [
-            {"name": "PostgreSQL", "category": "Primary Database", "description": "Relational database"},
+            {"name": "PostgreSQL", "category": "Primary Database", "description": "Multi-tenant relational database"},
             {"name": "Redis", "category": "Cache & Queue", "description": "In-memory cache and message broker"},
-            {"name": "Qdrant", "category": "Vector DB", "description": "Vector similarity search"},
         ],
         "cloud": [
             {"name": "Docker", "category": "Containerization", "description": "Application containerization"},
             {"name": "Kubernetes", "category": "Orchestration", "description": "Container orchestration"},
             {"name": "AWS / GCP / Azure", "category": "Cloud Provider", "description": "Cloud infrastructure"},
-        ],
-        "ai_ml": [
-            {"name": "OpenAI / Anthropic", "category": "LLM Provider", "description": "Large language model API access"},
-            {"name": "LangChain", "category": "AI Framework", "description": "LLM application framework"},
         ],
         "devops": [
             {"name": "GitHub Actions", "category": "CI/CD", "description": "Automated build, test, and deployment"},
@@ -122,10 +106,6 @@ STACK_TEMPLATES = {
             {"name": "AWS / GCP", "category": "Cloud Provider", "description": "Cloud infrastructure provider"},
             {"name": "Cloudflare", "category": "CDN & Security", "description": "Content delivery and DDoS protection"},
         ],
-        "ai_ml": [
-            {"name": "OpenAI / Groq", "category": "LLM Provider", "description": "Product descriptions, recommendations"},
-            {"name": "Relevance AI", "category": "Personalization", "description": "Product recommendation engine"},
-        ],
         "devops": [
             {"name": "GitHub Actions", "category": "CI/CD", "description": "Automated build, test, and deployment"},
             {"name": "Prometheus + Grafana", "category": "Monitoring", "description": "Metrics collection and visualization"},
@@ -133,13 +113,18 @@ STACK_TEMPLATES = {
     },
 }
 
-# requirement prompt enum uses these keys; aliases normalize them to template keys.
 STACK_TEMPLATE_ALIASES = {
     "saas_platform": "saas",
     "web": "web_app",
     "webapp": "web_app",
     "mobile": "mobile_app",
 }
+
+
+def _add_unique(bucket: list[dict], item: dict) -> None:
+    existing = {str(x.get("name", "")).lower() for x in bucket if isinstance(x, dict)}
+    if item["name"].lower() not in existing:
+        bucket.append(item)
 
 
 class TechStackEngine(BaseEngine):
@@ -150,28 +135,135 @@ class TechStackEngine(BaseEngine):
 
     def run(self, context: dict) -> dict:
         project_type = self._resolve_project_type(context.get("project_type", "web_app"))
-        template = STACK_TEMPLATES.get(project_type, STACK_TEMPLATES["web_app"])
+        template = copy.deepcopy(STACK_TEMPLATES.get(project_type, STACK_TEMPLATES["web_app"]))
+        signals = self._collect_signals(context)
+        flags = self._apply_domain_overlays(template, signals)
 
-        flat_stack = []
-        for category, items in template.items():
-            for item in items:
-                flat_stack.append(item)
-
+        flat_stack = [item for items in template.values() for item in items]
         rationale = self._rationale(context, template, flat_stack)
+
+        complexity = str((context.get("industry_data") or {}).get("complexity", "medium")).lower()
+        arch_pattern, api_style, deploy_strategy = self._describe_architecture(flags, complexity)
 
         return {
             "technology_stack": template,
             "full_stack": flat_stack,
             "rationale": rationale,
-            "architecture_pattern": "Clean Architecture with Domain-Driven Design",
-            "api_style": "RESTful + WebSocket for real-time features",
-            "deployment_strategy": "Containerized microservices on Kubernetes",
+            "architecture_pattern": arch_pattern,
+            "api_style": api_style,
+            "deployment_strategy": deploy_strategy,
         }
 
     @staticmethod
     def _resolve_project_type(raw: str) -> str:
         normalized = STACK_TEMPLATE_ALIASES.get((raw or "").lower().strip(), (raw or "").lower().strip())
         return normalized if normalized in STACK_TEMPLATES else "web_app"
+
+    @staticmethod
+    def _collect_signals(context: dict) -> str:
+        parts = [
+            str(context.get("domain") or ""),
+            str(context.get("project_type") or ""),
+            str(context.get("description") or ""),
+            str(context.get("project_domain_description") or ""),
+        ]
+        for feat in context.get("core_features") or []:
+            parts.append(feat.get("name", "") if isinstance(feat, dict) else str(feat))
+        for mod in (context.get("module_data") or {}).get("modules") or []:
+            if isinstance(mod, dict):
+                parts.append(str(mod.get("name") or ""))
+                parts.append(str(mod.get("description") or ""))
+        ind = context.get("industry_data") or {}
+        parts.append(str(ind.get("industry") or ""))
+        parts.extend(str(c) for c in (ind.get("compliance_requirements") or []))
+        return " ".join(parts).lower()
+
+    @staticmethod
+    def _apply_domain_overlays(template: dict, signals: str) -> dict[str, bool]:
+        has_realtime = any(
+            k in signals
+            for k in ("traffic", "telemetry", "sensor", "iot", "real-time", "realtime", "mqtt", "websocket", "corridor", "gps", "live monitor", "stream")
+        )
+        has_vision = any(k in signals for k in ("camera", "cctv", "anpr", "video", "computer vision", "ocr", "object detection"))
+        has_genai = any(k in signals for k in ("llm", "rag", "chatbot", "generative ai", "copilot", "nlp", "embeddings", "semantic search", "agent"))
+        has_healthcare = any(k in signals for k in ("healthcare", "patient", "ehr", "emr", "fhir", "hl7", "hipaa", "clinical"))
+        has_erp_finance = any(k in signals for k in ("erp", "accounting", "ledger", "payroll", "inventory", "invoice", "crm", "procurement"))
+
+        if has_realtime:
+            _add_unique(
+                template.setdefault("frontend", []),
+                {"name": "Leaflet / Mapbox GL", "category": "Geospatial UI", "description": "Live map visualization and spatial overlays"},
+            )
+            _add_unique(
+                template.setdefault("backend", []),
+                {"name": "WebSockets / MQTT Broker", "category": "Streaming", "description": "Low-latency telemetry ingestion and live push events"},
+            )
+            _add_unique(
+                template.setdefault("database", []),
+                {"name": "TimescaleDB / PostGIS", "category": "Time-Series & GIS", "description": "High-volume sensor time-series and spatial queries"},
+            )
+
+        if has_vision or has_genai:
+            ai_layer = template.setdefault("ai_ml", [])
+            if has_vision:
+                _add_unique(ai_layer, {"name": "OpenCV / ONNX Vision", "category": "Computer Vision", "description": "Real-time camera frame and ANPR/object analytics"})
+            if has_genai:
+                _add_unique(ai_layer, {"name": "Gemini / OpenAI / Groq", "category": "LLM Inference", "description": "Structured natural-language synthesis and assistants"})
+                _add_unique(ai_layer, {"name": "FastEmbed", "category": "Embeddings", "description": "Lightweight ONNX text embeddings"})
+                _add_unique(
+                    template.setdefault("database", []),
+                    {"name": "Qdrant", "category": "Vector Search", "description": "Semantic retrieval for AI workflows"},
+                )
+
+        if has_healthcare:
+            _add_unique(
+                template.setdefault("backend", []),
+                {"name": "HL7 FHIR R4 API", "category": "Interoperability", "description": "Standards-based clinical data exchange"},
+            )
+            _add_unique(
+                template.setdefault("cloud", []),
+                {"name": "Encrypted KMS & Audit Vault", "category": "Compliance", "description": "HIPAA-aligned encryption and immutable PHI audit trail"},
+            )
+
+        if has_erp_finance:
+            _add_unique(
+                template.setdefault("backend", []),
+                {"name": "Celery", "category": "Async Workers", "description": "Scheduled billing runs, batch imports, and report generation"},
+            )
+            _add_unique(
+                template.setdefault("database", []),
+                {"name": "S3 / MinIO Object Store", "category": "Document Archive", "description": "Versioned storage for invoices and statements"},
+            )
+
+        return {
+            "realtime": has_realtime,
+            "vision": has_vision,
+            "genai": has_genai,
+            "healthcare": has_healthcare,
+            "erp_finance": has_erp_finance,
+        }
+
+    @staticmethod
+    def _describe_architecture(flags: dict[str, bool], complexity: str) -> tuple[str, str, str]:
+        if flags["realtime"]:
+            arch = "Event-Driven Clean Architecture with Time-Series & Streaming Pipelines"
+            api = "RESTful OpenAPI + WebSocket / MQTT Real-Time Telemetry"
+        elif flags["healthcare"]:
+            arch = "HIPAA-Aligned Modular Clean Architecture with Strict Audit Isolation"
+            api = "RESTful OpenAPI + HL7 FHIR Clinical Endpoints"
+        elif complexity in ("high", "very_high"):
+            arch = "Clean Architecture with Domain-Driven Modular Services"
+            api = "RESTful OpenAPI with Role-Based Access Control"
+        else:
+            arch = "Modular Clean Architecture with Domain Separation"
+            api = "RESTful OpenAPI with Role-Based Access Control"
+
+        if complexity in ("high", "very_high"):
+            deploy = "High-Availability Containerized Cluster with Automated CI/CD"
+        else:
+            deploy = "Containerized Cloud Deployment (Docker + Automated CI/CD)"
+
+        return arch, api, deploy
 
     def _rationale(self, context: dict, template: dict, flat_stack: list) -> str:
         fallback = self._fallback_rationale(context, template)
@@ -208,9 +300,10 @@ class TechStackEngine(BaseEngine):
             for item in items
             if isinstance(item, dict)
         ]
-        key_names = [n for n in layers if n][:4]
+        key_names = [n for n in layers if n][:5]
+        domain = str(context.get("domain") or context.get("project_type") or "web_app").replace("_", " ")
         return (
-            f"This stack is selected to match the project's {context.get('project_type', 'web_app')} "
-            f"requirements, combining {', '.join(key_names)} to deliver the scope described in this "
-            "proposal with a balance of development speed, operational stability, and long-term maintainability."
+            f"This stack is tailored to the project's {domain} requirements, "
+            f"combining {', '.join(key_names)} to deliver the requested capabilities "
+            "with a practical balance of reliability, security, and long-term maintainability."
         )
