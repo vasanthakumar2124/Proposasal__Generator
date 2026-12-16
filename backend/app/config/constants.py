@@ -99,3 +99,41 @@ PLAN_LIMITS = {
     OrganizationPlan.PROFESSIONAL: {"proposals_per_month": 100, "team_members": 20, "storage_mb": 2000},
     OrganizationPlan.ENTERPRISE: {"proposals_per_month": 999999, "team_members": 999, "storage_mb": 50000},
 }
+
+CURRENCY_SYMBOLS = {
+    "USD": "$",
+    "INR": "\u20b9",
+    "EUR": "\u20ac",
+    "GBP": "\u00a3",
+    "AED": "AED ",
+    "SGD": "S$",
+    "AUD": "A$",
+    "CAD": "C$",
+}
+
+
+def resolve_currency(currency: str | None = None) -> str:
+    code = (currency or "USD").strip().upper()
+    return code if code in CURRENCY_SYMBOLS else "USD"
+
+
+def detect_currency(text: str = "", explicit: str | None = None, fallback: str = "USD") -> str:
+    """Resolve explicit currency or infer from regional tender cues (defaulting to USD)."""
+    if explicit and explicit.strip():
+        return resolve_currency(explicit)
+    lower = (text or "").lower()
+    if any(cue in lower for cue in ("\u20b9", "inr", "rupees", "lakhs", "crores")):
+        return "INR"
+    return resolve_currency(fallback)
+
+
+def format_currency(value, currency: str | None = None, suffix: str = "") -> str:
+    """Format numeric amounts cleanly using the selected currency symbol."""
+    if value in (None, ""):
+        return ""
+    symbol = CURRENCY_SYMBOLS.get(resolve_currency(currency), "$")
+    try:
+        num = float(value)
+        return f"{symbol}{num:,.0f}{suffix}"
+    except (TypeError, ValueError):
+        return f"{value}{suffix}"

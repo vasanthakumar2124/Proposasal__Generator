@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="proposal-company" content="{{ metadata.company_name or metadata.prepared_by or '' }}">
 <title>{{ metadata.proposal_title or "Proposal" }}</title>
 <style>
 {{ css }}
@@ -9,12 +10,17 @@
 </head>
 <body>
 
+{% if watermark_uri %}
+<div class="watermark-layer" style="background-image: url('{{ watermark_uri }}');"></div>
+{% endif %}
+
 <div class="running-header-left">
   {% if metadata.company_logo %}<img src="{{ metadata.company_logo }}" class="header-logo" alt="">{% else %}{{ metadata.company_name or "" }}{% endif %}
 </div>
 <div class="running-header-right">CONFIDENTIAL</div>
 
 <div class="cover-page">
+  <div class="cover-badge">Project Proposal</div>
   {% if metadata.company_logo %}
   <img src="{{ metadata.company_logo }}" class="logo" alt="Logo">
   {% endif %}
@@ -310,16 +316,17 @@
 {% endif %}
 
 {% if key == "pricing" and pricing %}
+{% set cur = pricing.currency or metadata.currency or "USD" %}
 <div id="sec-pricing" class="section page-break pricing-section">
   <h2>Investment</h2>
   {% if pricing.one_time_cost or pricing.monthly_cost %}
   <table class="pricing-table">
     <thead><tr><th>Item</th><th>Amount</th></tr></thead>
     <tbody>
-      {% if pricing.one_time_cost %}<tr><td>One-Time Development</td><td>${{ "{:,.0f}".format(pricing.one_time_cost) }}</td></tr>{% endif %}
-      {% if pricing.monthly_cost %}<tr><td>Monthly Subscription</td><td>${{ "{:,.0f}".format(pricing.monthly_cost) }}/month</td></tr>{% endif %}
-      {% if pricing.annual_cost %}<tr><td>Annual Cost (Year 1)</td><td>${{ "{:,.0f}".format(pricing.annual_cost) }}</td></tr>{% endif %}
-      {% if pricing.five_year_tco %}<tr class="total"><td><strong>5-Year TCO</strong></td><td><strong>${{ "{:,.0f}".format(pricing.five_year_tco) }}</strong></td></tr>{% endif %}
+      {% if pricing.one_time_cost %}<tr><td>One-Time Development</td><td>{{ format_money(pricing.one_time_cost, cur) }}</td></tr>{% endif %}
+      {% if pricing.monthly_cost %}<tr><td>Monthly Subscription</td><td>{{ format_money(pricing.monthly_cost, cur, "/month") }}</td></tr>{% endif %}
+      {% if pricing.annual_cost %}<tr><td>Annual Cost (Year 1)</td><td>{{ format_money(pricing.annual_cost, cur) }}</td></tr>{% endif %}
+      {% if pricing.five_year_tco %}<tr class="total"><td><strong>5-Year TCO</strong></td><td><strong>{{ format_money(pricing.five_year_tco, cur) }}</strong></td></tr>{% endif %}
     </tbody>
   </table>
   {% endif %}
@@ -331,7 +338,7 @@
     <thead><tr><th>Option</th><th>Description</th><th>Amount</th></tr></thead>
     <tbody>
     {% for opt in pricing.payment_options %}
-    <tr><td>{{ opt.type }}</td><td>{{ opt.description }}</td><td>${{ "{:,.0f}".format(opt.amount) }}</td></tr>
+    <tr><td>{{ opt.type }}</td><td>{{ opt.description }}</td><td>{{ format_money(opt.amount, cur) }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -342,7 +349,7 @@
     <thead><tr><th>Module</th><th>Hours</th><th>Rate</th><th>Cost</th></tr></thead>
     <tbody>
     {% for name, details in pricing.effort_breakdown.items() %}
-    <tr><td>{{ name }}</td><td>{{ details.hours }}</td><td>${{ details.hourly_rate }}/hr</td><td>${{ "{:,.0f}".format(details.cost) }}</td></tr>
+    <tr><td>{{ name }}</td><td>{{ details.hours }}</td><td>{{ format_money(details.hourly_rate, cur, "/hr") if details.hourly_rate else "" }}</td><td>{{ format_money(details.cost, cur) }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -362,13 +369,14 @@
 {% endif %}
 
 {% if key == "custom_development_charges" and custom_development_charges %}
+{% set cur = (pricing.currency if pricing else None) or metadata.currency or "USD" %}
 <div id="sec-custom_development_charges" class="section">
   <h2>Custom Development Charges</h2>
   <table>
     <thead><tr><th>Item</th><th>Cost</th></tr></thead>
     <tbody>
     {% for item in custom_development_charges %}
-    <tr><td>{{ item.name or item.item or item }}</td><td>{% if item.cost %}${{ "{:,.0f}".format(item.cost) }}{% endif %}</td></tr>
+    <tr><td>{{ item.name or item.item or item }}</td><td>{% if item.cost %}{{ format_money(item.cost, cur) }}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

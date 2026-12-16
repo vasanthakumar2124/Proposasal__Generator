@@ -4,6 +4,7 @@ Single source of truth: SECTION_RULES (order) + normalize_proposal (shape).
 Each renderer only decides HOW to lay out the blocks; never WHAT the content is.
 """
 
+from app.config.constants import format_currency
 from app.templates.section_rules import SECTION_RULES
 
 SECTION_LABELS = {
@@ -64,16 +65,11 @@ def iter_renderable_sections(proposal: dict, include_diagrams: bool = False):
         yield key, SECTION_LABELS.get(key, key.replace("_", " ").title()), data
 
 
-def _money(value) -> str:
-    if value in (None, ""):
-        return ""
-    try:
-        return f"${float(value):,.0f}"
-    except (TypeError, ValueError):
-        return str(value)
+def _money(value, currency: str = "USD") -> str:
+    return format_currency(value, currency)
 
 
-def build_section_blocks(key: str, data) -> list[tuple]:
+def build_section_blocks(key: str, data, currency: str = "USD") -> list[tuple]:
     """Build format-neutral content blocks for a section.
 
     Block types: ("h3", text), ("p", text), ("bullets", [..]), ("table", [headers], [[rows]]).
@@ -85,7 +81,7 @@ def build_section_blocks(key: str, data) -> list[tuple]:
     if key == "timeline":
         return _blocks_timeline(data)
     if key == "pricing":
-        return _blocks_pricing(data)
+        return _blocks_pricing(data, currency=currency)
     if key == "sla":
         return _blocks_sla(data)
     if key == "team":
@@ -376,18 +372,19 @@ def _blocks_requirement_analysis(data) -> list[tuple]:
     return blocks
 
 
-def _blocks_pricing(data: dict) -> list[tuple]:
+def _blocks_pricing(data: dict, currency: str = "USD") -> list[tuple]:
+    active_currency = data.get("currency") or currency
     blocks = []
     if data.get("one_time_cost") or data.get("monthly_cost"):
         rows = []
         if data.get("one_time_cost"):
-            rows.append(["One-Time Development", _money(data["one_time_cost"])])
+            rows.append(["One-Time Development", _money(data["one_time_cost"], active_currency)])
         if data.get("monthly_cost"):
-            rows.append(["Monthly Subscription", f"{_money(data['monthly_cost'])}/month"])
+            rows.append(["Monthly Subscription", f"{_money(data['monthly_cost'], active_currency)}/month"])
         if data.get("annual_cost"):
-            rows.append(["Annual Cost (Year 1)", _money(data["annual_cost"])])
+            rows.append(["Annual Cost (Year 1)", _money(data["annual_cost"], active_currency)])
         if data.get("five_year_tco"):
-            rows.append(["5-Year TCO", _money(data["five_year_tco"])])
+            rows.append(["5-Year TCO", _money(data["five_year_tco"], active_currency)])
         blocks.append(("table", ["Item", "Amount"], rows))
     if data.get("total_effort_hours"):
         blocks.append(("p", f"Total Effort: {data['total_effort_hours']} hours"))
@@ -401,8 +398,8 @@ def _blocks_pricing(data: dict) -> list[tuple]:
                 rows.append([
                     str(name),
                     str(details.get("hours", "")),
-                    f"${details.get('hourly_rate', '')}/hr" if details.get("hourly_rate") else "",
-                    _money(details.get("cost")),
+                    format_currency(details.get("hourly_rate"), active_currency, "/hr") if details.get("hourly_rate") else "",
+                    _money(details.get("cost"), active_currency),
                 ])
             else:
                 rows.append([str(name), str(details), "", ""])
@@ -412,7 +409,7 @@ def _blocks_pricing(data: dict) -> list[tuple]:
         rows = []
         for opt in data["payment_options"]:
             if isinstance(opt, dict):
-                rows.append([str(opt.get("type") or ""), str(opt.get("description") or ""), _money(opt.get("amount"))])
+                rows.append([str(opt.get("type") or ""), str(opt.get("description") or ""), _money(opt.get("amount"), active_currency)])
             else:
                 rows.append([str(opt), "", ""])
         blocks.append(("h3", "Payment Options"))

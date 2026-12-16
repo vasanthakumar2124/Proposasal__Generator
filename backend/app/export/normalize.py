@@ -5,6 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from app.config.constants import resolve_currency
 from app.config.settings import settings
 
 logger = logging.getLogger("proposalcraft.export.normalize")
@@ -125,6 +126,18 @@ def normalize_proposal(proposal: dict) -> dict:
       - Flat: { executive_summary: {...}, pricing: {...}, metadata: {...} }
       - Nested: { sections: { executive_summary: {...}, ... }, metadata: {...} }
     """
+    currency = resolve_currency(
+        (proposal.get("pricing") or {}).get("currency")
+        if isinstance(proposal.get("pricing"), dict)
+        else None
+    )
+    if currency == "USD":
+        currency = resolve_currency(
+            proposal.get("currency")
+            or (proposal.get("metadata") or {}).get("currency")
+            or settings.DEFAULT_CURRENCY
+        )
+
     # Build metadata from raw DB document fields if not already present
     if "metadata" not in proposal or not proposal["metadata"]:
         proposal["metadata"] = {
@@ -137,9 +150,11 @@ def normalize_proposal(proposal: dict) -> dict:
             "date": str(proposal.get("created_at", "")).split("T")[0],
             "version": str(proposal.get("version", "1.0")),
             "status": proposal.get("status", "Draft"),
+            "currency": currency,
         }
     else:
         proposal["metadata"].setdefault("company_logo", _encode_logo(proposal.get("company_logo", "")) or _default_logo())
+        proposal["metadata"].setdefault("currency", currency)
         if not proposal["metadata"].get("company_name"):
             proposal["metadata"]["company_name"] = proposal.get("company_name") or ""
 
@@ -236,6 +251,7 @@ def _normalize_section_dict(proposal: dict, key: str, data: dict) -> None:
         total_cost_str = data.get("development_cost") or data.get("one_time_cost", "") or data.get("total_cost", "")
         monthly_cost_str = data.get("cloud_cost") or data.get("monthly_cost", "")
         proposal["pricing"] = {
+            "currency": data.get("currency") or (proposal.get("metadata") or {}).get("currency") or settings.DEFAULT_CURRENCY,
             "development_cost": total_cost_str if isinstance(total_cost_str, str) else str(total_cost_str),
             "cloud_cost": monthly_cost_str if isinstance(monthly_cost_str, str) else str(monthly_cost_str),
             "support_cost": data.get("support_cost") or "",

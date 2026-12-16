@@ -1,5 +1,7 @@
 import re
 
+from app.config.constants import format_currency, resolve_currency
+from app.config.settings import settings
 from app.engines.base_engine import BaseEngine
 
 HOURLY_RATES = {
@@ -61,11 +63,13 @@ class PricingEngine(BaseEngine):
             industry_data=industry_data,
         )
         tier_pricing = TIER_PRICING[tier]
+        currency = resolve_currency(context.get("currency") or settings.DEFAULT_CURRENCY)
 
         one_time = tier_pricing["one_time"] + base_cost
         monthly = tier_pricing["monthly"] + round(base_cost * 0.015)
 
         return {
+            "currency": currency,
             "pricing_tier": tier,
             "tier_label": tier.capitalize(),
             "one_time_cost": one_time,
@@ -79,7 +83,7 @@ class PricingEngine(BaseEngine):
             "payment_options": [
                 {"type": "Full Payment", "description": "100% upfront", "amount": one_time, "savings": 0},
                 {"type": "Milestone Based", "description": "30% start + 40% mid + 30% completion", "amount": one_time, "savings": 0},
-                {"type": "Monthly Subscription", "description": f"${monthly:,}/month for 12 months", "amount": monthly * 12, "savings": 0},
+                {"type": "Monthly Subscription", "description": f"{format_currency(monthly, currency, '/month')} for 12 months", "amount": monthly * 12, "savings": 0},
             ],
         }
 

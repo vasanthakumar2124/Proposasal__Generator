@@ -48,7 +48,7 @@ class HTMLRenderer(BaseRenderer):
 
         for key, title, data in iter_renderable_sections(proposal):
             html.append(f'<div class="section"><h2>{escape(title)}</h2>')
-            for block in build_section_blocks(key, data):
+            for block in build_section_blocks(key, data, currency=meta.get("currency", "USD")):
                 html.append(_block_to_html(block))
             html.append("</div>")
 

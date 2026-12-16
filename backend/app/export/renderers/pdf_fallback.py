@@ -42,15 +42,6 @@ _TTF_FONT_PAIRS = (
     ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
 )
 
-_CHROMIUM_PRINT_SHIM = (
-    "<style>"
-    "@supports not (position: running(header_left)) {"
-    ".running-header-left, .running-header-right { display: none !important; }"
-    "}"
-    "@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }"
-    "</style>"
-)
-
 
 def _find_browser_executable() -> str | None:
     """Locate Chrome or Edge on the host machine without downloading anything."""
@@ -65,10 +56,27 @@ def _find_browser_executable() -> str | None:
 
 
 def _inject_chromium_print_shim(html: str) -> str:
-    """Hide WeasyPrint running elements in Chromium so they do not float on page 1."""
+    """Hide WeasyPrint running elements and add Chromium-native @page headers."""
+    company_match = re.search(r'<meta\s+name="proposal-company"\s+content="([^"]*)"', html)
+    company_label = (company_match.group(1) if company_match else "").replace('"', "").strip()
+    top_left_rule = (
+        f'@top-left {{ content: "{company_label}"; font-size: 8pt; color: #64748b; }}'
+        if company_label
+        else ""
+    )
+    shim = (
+        "<style>"
+        "@supports not (position: running(header_left)) {"
+        ".running-header-left, .running-header-right { display: none !important; }"
+        f"@page {{ {top_left_rule} @top-right {{ content: 'CONFIDENTIAL'; font-size: 8pt; color: #64748b; }} }}"
+        "@page :first { @top-left { content: none; } @top-right { content: none; } @bottom-center { content: none; } }"
+        "}"
+        "@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }"
+        "</style>"
+    )
     if "</head>" in html:
-        return html.replace("</head>", f"{_CHROMIUM_PRINT_SHIM}</head>", 1)
-    return _CHROMIUM_PRINT_SHIM + html
+        return html.replace("</head>", f"{shim}</head>", 1)
+    return shim + html
 
 
 def browser_html_to_pdf(html: str, timeout: int = 12) -> bytes | None:
@@ -286,7 +294,7 @@ def _build_styled_table(headers: list[str], rows: list[list], clean_fn, body_sty
     tbl = Table(table_data, colWidths=col_widths, repeatRows=1)
     tbl.setStyle(
         TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1d4ed8")),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e3a8a")),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
             ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -418,6 +426,7 @@ def render_reportlab_pdf(context: dict) -> bytes:
                 story.append(Spacer(1, 8))
 
     seen: set[str] = set()
+    currency = str(meta.get("currency") or "USD")
     order = context.get("section_order") or section_order_from_rules()
     for key in order:
         if key in ("cover_page", "table_of_contents", "diagrams") or key in seen:
@@ -428,7 +437,7 @@ def render_reportlab_pdf(context: dict) -> bytes:
         seen.add(key)
         label = SECTION_LABELS.get(key, key.replace("_", " ").title())
         story.append(Paragraph(escape(clean(label)), heading_style))
-        _render_blocks(build_section_blocks(key, val))
+        _render_blocks(build_section_blocks(key, val, currency=currency))
         if key == "proposed_solution":
             _embed_svg("architecture_diagram_svg", "System Architecture Overview")
             _embed_svg("workflow_diagram_svg", "Solution Workflow Overview")

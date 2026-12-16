@@ -82,12 +82,44 @@ body {
   text-align: right;
 }
 
+/* Subtle fixed diagonal SVG watermark across printed pages */
+.watermark-layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-position: center center;
+  background-size: 460px 460px;
+}
+
 /* Cover Page */
 .cover-page {
   page: cover;
+  position: relative;
+  z-index: 1;
+  background: #ffffff;
   text-align: center;
-  padding: 80px 40px 40px;
+  padding: 64px 40px 40px;
+  border-top: 8px solid #1e3a8a;
   page-break-after: always;
+}
+
+.cover-badge {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: var(--fs-cover-label);
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 24px;
 }
 
 .cover-page .logo {
@@ -121,9 +153,11 @@ body {
 .cover-meta-wrapper {
   display: inline-block;
   text-align: left;
-  border: 1px solid #e0e7ef;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #1e3a8a;
+  background: #f8fafc;
   border-radius: 6px;
-  padding: 24px 40px;
+  padding: 22px 36px;
   margin-top: 10px;
 }
 
@@ -152,10 +186,10 @@ body {
 }
 
 .confidential {
-  margin-top: 70px;
+  margin-top: 64px;
   font-size: var(--fs-caption);
-  color: #c00;
-  letter-spacing: 4px;
+  color: #b91c1c;
+  letter-spacing: 1.8px;
   font-weight: 700;
 }
 
@@ -342,9 +376,9 @@ th, td {
 }
 
 th {
-  background: #f0f5ff;
+  background: #1e3a8a;
   font-weight: 600;
-  color: #1a365d;
+  color: #ffffff;
   font-size: var(--fs-table);
   text-transform: uppercase;
   letter-spacing: 0.5px;

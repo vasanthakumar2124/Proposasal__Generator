@@ -1,5 +1,7 @@
 import logging
 
+from app.config.constants import detect_currency
+from app.config.settings import settings
 from app.graph.state import ProposalState
 from app.llm import llm_client
 from app.agents import RequirementAgent, RAGAgent, WriterAgent
@@ -410,6 +412,11 @@ def business_engines_node(state: ProposalState) -> ProposalState:
         "budget_range": reqs.get("budget_range", "mid"),
         "timeline_constraint": reqs.get("timeline_constraint", "normal"),
         "deadlines": reqs.get("deadlines") or [],
+        "currency": detect_currency(
+            reqs.get("description", ""),
+            explicit=reqs.get("currency") or (state.get("company_profile") or {}).get("currency"),
+            fallback=settings.DEFAULT_CURRENCY,
+        ),
     }
     try:
         context = context_builder.run(engine_input)

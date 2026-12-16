@@ -20,14 +20,15 @@ class DOCXRenderer(BaseRenderer):
         style.font.name = "Calibri"
         style.font.size = Pt(10)
 
-        self._add_cover(doc, proposal.get("metadata", {}))
+        meta = proposal.get("metadata", {})
+        self._add_cover(doc, meta)
 
         first = True
         for key, title, data in iter_renderable_sections(proposal):
             if not first:
                 doc.add_page_break()
             first = False
-            self._add_section(doc, title, build_section_blocks(key, data))
+            self._add_section(doc, title, build_section_blocks(key, data, currency=meta.get("currency", "USD")))
 
         path = Path(output_path).with_suffix(".docx")
         doc.save(str(path))

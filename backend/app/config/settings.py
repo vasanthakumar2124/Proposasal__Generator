@@ -88,6 +88,7 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "uploads"
     STORAGE_BACKEND: str = "local"
     DEFAULT_LOGO_PATH: str = "app/assets/logo.png"
+    DEFAULT_CURRENCY: str = "USD"
     ENABLE_DIAGRAMS_APPENDIX: bool = True
     S3_BUCKET: str = ""
     S3_ACCESS_KEY: str = ""
