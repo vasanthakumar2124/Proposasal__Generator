@@ -11,6 +11,65 @@ logger = logging.getLogger("proposalcraft.export.normalize")
 
 _OBJECTID_PATTERN = re.compile(r"^[0-9a-fA-F]{24}$")
 
+_UNICODE_REPLACEMENTS = str.maketrans({
+    "\u2010": "-",
+    "\u2011": "-",  # non-breaking hyphen (causes black boxes in Helvetica)
+    "\u2012": "-",
+    "\u2212": "-",
+    "\u00a0": " ",
+    "\u202f": " ",
+    "\u2009": " ",
+    "\u200b": "",
+    "\u200c": "",
+    "\u200d": "",
+    "\ufeff": "",
+    "\u00ad": "",
+    "\ufffd": "",
+    "\u25a0": "",
+})
+
+_ASCII_EXTRA_REPLACEMENTS = str.maketrans({
+    "\u2013": "-",
+    "\u2014": " - ",
+    "\u2018": "'",
+    "\u2019": "'",
+    "\u201c": '"',
+    "\u201d": '"',
+    "\u2022": "*",
+    "\u2026": "...",
+    "\u2192": "->",
+    "\u2190": "<-",
+    "\u2264": "<=",
+    "\u2265": ">=",
+    "\u00d7": "x",
+    "\u20b9": "INR ",
+})
+
+
+def sanitize_export_text(text: str, ascii_safe: bool = False) -> str:
+    """Normalize problematic LLM/PDF Unicode glyphs that render as black boxes."""
+    if not text:
+        return text
+    cleaned = text.translate(_UNICODE_REPLACEMENTS)
+    cleaned = "".join(ch for ch in cleaned if ord(ch) >= 32 or ch in "\n\r\t")
+    if ascii_safe:
+        cleaned = cleaned.translate(_ASCII_EXTRA_REPLACEMENTS)
+        cleaned = cleaned.encode("latin-1", errors="ignore").decode("latin-1")
+    return cleaned
+
+
+def _sanitize_export_data(value: Any) -> Any:
+    """Recursively normalize text leaves across exported proposal structures."""
+    if isinstance(value, str):
+        if value.startswith("data:"):
+            return value
+        return sanitize_export_text(value)
+    if isinstance(value, list):
+        return [_sanitize_export_data(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _sanitize_export_data(v) for k, v in value.items()}
+    return value
+
 
 def _resolve_logo_path(path: str) -> Path:
     p = Path(path)
@@ -160,7 +219,7 @@ def normalize_proposal(proposal: dict) -> dict:
         elif isinstance(value, list):
             _normalize_section_list(proposal, key, value)
 
-    return proposal
+    return _sanitize_export_data(proposal)
 
 
 def _normalize_section_dict(proposal: dict, key: str, data: dict) -> None:
