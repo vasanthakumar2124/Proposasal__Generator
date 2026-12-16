@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     CEREBRAS_MODEL: str = "gpt-oss-120b"
     CEREBRAS_BASE_URL: str = "https://api.cerebras.ai/v1"
 
-    EMBEDDING_PROVIDER: str = "sentence_transformers"
+    EMBEDDING_PROVIDER: str = "fastembed"
 
     ENABLE_LLM_CACHE: bool = True
     ENABLE_EMBEDDING_CACHE: bool = True
