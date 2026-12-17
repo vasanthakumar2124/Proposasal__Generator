@@ -3,6 +3,7 @@ import logging
 from app.agents.base import BaseAgent
 from app.llm.prompts import RAG_SYSTEM_PROMPT, RAG_CONTEXT_TEMPLATE
 from app.llm.tokenizer import estimate_tokens, truncate_to_max_tokens
+from app.rag.service import has_off_domain_jargon
 
 logger = logging.getLogger("proposalcraft.agents.rag")
 
@@ -58,6 +59,19 @@ class RAGAgent(BaseAgent):
             }
 
         result = dict(result or {})
+        for field in ("domain_insights", "technical_insights", "best_practices", "key_considerations"):
+            items = result.get(field)
+            if isinstance(items, list):
+                result[field] = [
+                    it for it in items
+                    if not has_off_domain_jargon(str(it), domain=domain, description=description)
+                ]
+        studies = result.get("relevant_case_studies")
+        if isinstance(studies, list):
+            result["relevant_case_studies"] = [
+                s for s in studies
+                if not has_off_domain_jargon(str(s), domain=domain, description=description)
+            ]
         if not (result.get("relevant_case_studies") or []):
             result["relevant_case_studies"] = self._case_studies_from_chunks(state)
 
@@ -69,11 +83,14 @@ class RAGAgent(BaseAgent):
     @staticmethod
     def _case_studies_from_chunks(state: dict) -> list[dict]:
         chunks = state.get("case_study_chunks") or []
+        reqs = state.get("requirements") or {}
+        domain = str(reqs.get("domain") or "")
+        description = str(reqs.get("description") or "")
         studies = []
         for chunk in chunks[:2]:
             text = chunk if isinstance(chunk, str) else str(chunk.get("content", chunk))
             text = text.strip()
-            if not text:
+            if not text or has_off_domain_jargon(text, domain=domain, description=description):
                 continue
             title = text.split(".")[0].strip()[:60] or "Case Study"
             studies.append({"title": title, "description": text})

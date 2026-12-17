@@ -109,10 +109,20 @@ def _build_about_company(state: ProposalState) -> dict:
     )
 
     why: list[str] = []
+    req_desc = str(reqs.get("description") or "")
+    from app.rag.service import has_off_domain_jargon
+
     for key in ("best_practices", "domain_insights"):
         items = rag.get(key) or []
         if isinstance(items, list):
-            why.extend([str(x).strip() for x in items if isinstance(x, str) and str(x).strip()][:2])
+            clean_items = [
+                str(x).strip()
+                for x in items
+                if isinstance(x, str)
+                and str(x).strip()
+                and not has_off_domain_jargon(str(x), domain=domain, description=req_desc)
+            ]
+            why.extend(clean_items[:2])
     if certs:
         why.append(f"Verified standards adherence ({', '.join(certs[:3])}) embedded into delivery")
     if techs:
@@ -439,27 +449,68 @@ def rag_node(state: ProposalState) -> ProposalState:
     try:
         from app.rag import qdrant_service
         from app.rag.ingest import ingest_pipeline
+        from app.rag.service import (
+            RAG_GLOBAL_MIN_SCORE,
+            RAG_ORG_MIN_SCORE,
+            is_domain_compatible,
+        )
+
         qdrant_service.initialize()
         ingest_pipeline.seed_default_knowledge()
         rag_chunks = []
         case_study_chunks = []
         past_win_chunks = []
+        seen_chunks: set[str] = set()
         query = f"{domain} {project_type} {description}"
         if len(query.strip()) > 10:
             for coll in ["industry_knowledge", "best_practices", "technology_knowledge", "pricing_data", "case_studies"]:
                 try:
                     # Org-scoped knowledge (uploaded documents) takes priority,
-                    # then the shared built-in knowledge bases.
+                    # then domain-compatible entries from the shared knowledge bases.
                     if org_id:
-                        for r in qdrant_service.search(query, collection_name=coll, top_k=3, org_id=org_id):
+                        for r in qdrant_service.search(
+                            query,
+                            collection_name=coll,
+                            top_k=4,
+                            score_threshold=RAG_ORG_MIN_SCORE,
+                            org_id=org_id,
+                        ):
+                            if not is_domain_compatible(
+                                r.metadata,
+                                r.content,
+                                domain=domain,
+                                description=description,
+                                project_type=project_type,
+                                strict_industry=False,
+                            ):
+                                continue
+                            if r.content not in seen_chunks:
+                                seen_chunks.add(r.content)
+                                rag_chunks.append(r.content)
+                                if coll == "case_studies":
+                                    case_study_chunks.append(r.content)
+
+                    results = qdrant_service.search(
+                        query,
+                        collection_name=coll,
+                        top_k=5,
+                        score_threshold=RAG_GLOBAL_MIN_SCORE,
+                    )
+                    for r in results:
+                        if not is_domain_compatible(
+                            r.metadata,
+                            r.content,
+                            domain=domain,
+                            description=description,
+                            project_type=project_type,
+                            strict_industry=True,
+                        ):
+                            continue
+                        if r.content not in seen_chunks:
+                            seen_chunks.add(r.content)
                             rag_chunks.append(r.content)
                             if coll == "case_studies":
                                 case_study_chunks.append(r.content)
-                    results = qdrant_service.search(query, collection_name=coll, top_k=3)
-                    for r in results:
-                        rag_chunks.append(r.content)
-                        if coll == "case_studies":
-                            case_study_chunks.append(r.content)
                 except Exception as e:
                     logger.warning("RAG search failed for collection %s: %s", coll, e)
             # Past-wins grounding: the org's own won proposals, scoped to the
