@@ -380,7 +380,7 @@ class GeneratedProposalService:
         return {**doc, "_id": doc_id}
     async def list_proposals(self, org_id: str) -> list[dict]:
         cursor = (await self._collection()).find(
-            {"organization_id": org_id}
+            {"organization_id": org_id, "is_archived": {"$ne": True}, "status": {"$ne": "archived"}}
         ).sort("created_at", -1)
         proposals = []
         async for p in cursor:
@@ -390,7 +390,9 @@ class GeneratedProposalService:
 
     async def get_proposal(self, proposal_id: str) -> dict | None:
         from bson import ObjectId
-        p = await (await self._collection()).find_one({"_id": ObjectId(proposal_id)})
+        p = await (await self._collection()).find_one(
+            {"_id": ObjectId(proposal_id), "is_archived": {"$ne": True}, "status": {"$ne": "archived"}}
+        )
         if p:
             p["_id"] = str(p["_id"])
         return p

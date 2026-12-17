@@ -8,6 +8,7 @@ import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
 import { SearchInput } from '../components/search/SearchInput'
 import { Pagination } from '../components/search/Pagination'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/Dialog'
 import { Plus, Trash2, Eye, FileText, AlertCircle } from 'lucide-react'
 
 const STATUS_COLORS: Record<string, string> = {
@@ -43,6 +44,8 @@ export default function ProposalHistory() {
   const outcomeFilter = searchParams.get('outcome') || ''
 
   const [localQuery, setLocalQuery] = useState(query)
+  const [pendingDelete, setPendingDelete] = useState<{ _id: string; title: string } | null>(null)
+  const [deleteError, setDeleteError] = useState('')
 
   const pageSize = 20
 
@@ -61,7 +64,16 @@ export default function ProposalHistory() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => proposalsApi.delete(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['proposals'] }),
+    onSuccess: () => {
+      setPendingDelete(null)
+      setDeleteError('')
+      queryClient.invalidateQueries({ queryKey: ['proposals'] })
+    },
+    onError: (err: unknown) => {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Unable to delete proposal. Please try again.',
+      )
+    },
   })
 
   const updateParams = useCallback(
@@ -180,7 +192,11 @@ export default function ProposalHistory() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => { if (confirm('Delete this proposal?')) deleteMutation.mutate(proposal._id) }}
+                      aria-label={`Delete ${proposal.title}`}
+                      onClick={() => {
+                        setDeleteError('')
+                        setPendingDelete({ _id: proposal._id, title: proposal.title })
+                      }}
                     >
                       <Trash2 className="h-4 w-4 text-red-500" />
                     </Button>
@@ -199,6 +215,55 @@ export default function ProposalHistory() {
           />
         </>
       )}
+
+      <Dialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) {
+            setPendingDelete(null)
+            setDeleteError('')
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete Proposal</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Are you sure you want to delete{' '}
+              <span className="font-semibold text-foreground">{pendingDelete?.title}</span>?
+              This removes it from your active proposals list.
+            </p>
+            {deleteError && (
+              <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+                {deleteError}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={deleteMutation.isPending}
+                onClick={() => {
+                  setPendingDelete(null)
+                  setDeleteError('')
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={deleteMutation.isPending}
+                onClick={() => pendingDelete && deleteMutation.mutate(pendingDelete._id)}
+              >
+                {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -82,7 +82,12 @@ async def get_project_hub(
 
     proposals = []
     cursor = db.generated_proposals.find(
-        {"organization_id": ctx.organization_id, "project_id": project_id}
+        {
+            "organization_id": ctx.organization_id,
+            "project_id": project_id,
+            "is_archived": {"$ne": True},
+            "status": {"$ne": "archived"},
+        }
     ).sort("created_at", -1).limit(50)
     async for doc in cursor:
         proposals.append(

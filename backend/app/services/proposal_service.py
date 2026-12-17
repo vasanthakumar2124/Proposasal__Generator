@@ -36,6 +36,7 @@ from app.schemas.proposal_document import (
 # Lifecycle operations are agnostic to which, matching the collab/version
 # services.
 _PROPOSAL_COLLECTIONS = ("generated_proposals", "proposals")
+_ACTIVE_PROPOSAL_FILTER = {"is_archived": {"$ne": True}, "status": {"$ne": "archived"}}
 
 
 class ProposalService:
@@ -65,7 +66,7 @@ class ProposalService:
         db = await get_database()
         oid = ObjectId(proposal_id)
         for name in _PROPOSAL_COLLECTIONS:
-            doc = await db[name].find_one({"_id": oid})
+            doc = await db[name].find_one({"_id": oid, **_ACTIVE_PROPOSAL_FILTER})
             if doc:
                 return name, doc
         raise EntityNotFoundError("Proposal", proposal_id)
@@ -77,7 +78,7 @@ class ProposalService:
         db = await get_database()
         oid = ObjectId(proposal_id)
         for name in _PROPOSAL_COLLECTIONS:
-            doc = await db[name].find_one({"_id": oid, "organization_id": org_id})
+            doc = await db[name].find_one({"_id": oid, "organization_id": org_id, **_ACTIVE_PROPOSAL_FILTER})
             if doc:
                 return name, doc
         raise EntityNotFoundError("Proposal", proposal_id)
@@ -336,18 +337,19 @@ class ProposalService:
         db = await get_database()
         await db[col_name].update_one(
             {"_id": ObjectId(proposal_id)},
-            {"$set": {"status": "archived"}},
+            {"$set": {"is_archived": True, "archived_at": datetime.now(timezone.utc)}},
         )
 
-    async def list_proposals(
-        self, org_id: str, skip: int = 0, limit: int = 100, status: Optional[str] = None,
-        query: Optional[str] = None, outcome: Optional[str] = None,
-        client_id: Optional[str] = None, project_id: Optional[str] = None,
-        sort_by: str = "created_at", sort_order: str = "desc",
-    ) -> list[Proposal]:
-        """List proposals with optional search, filtering, and sorting."""
-        db = await get_database()
-        match: dict = {"organization_id": org_id}
+    @staticmethod
+    def _build_list_match(
+        org_id: str,
+        status: Optional[str] = None,
+        query: Optional[str] = None,
+        outcome: Optional[str] = None,
+        client_id: Optional[str] = None,
+        project_id: Optional[str] = None,
+    ) -> dict:
+        match: dict = {"organization_id": org_id, **_ACTIVE_PROPOSAL_FILTER}
         if status:
             match["status"] = status
         if outcome:
@@ -359,9 +361,18 @@ class ProposalService:
         if query:
             sanitized = re.escape(query.strip())
             if sanitized:
-                match["$or"] = [
-                    {"title": {"$regex": sanitized, "$options": "i"}},
-                ]
+                match["$or"] = [{"title": {"$regex": sanitized, "$options": "i"}}]
+        return match
+
+    async def list_proposals(
+        self, org_id: str, skip: int = 0, limit: int = 100, status: Optional[str] = None,
+        query: Optional[str] = None, outcome: Optional[str] = None,
+        client_id: Optional[str] = None, project_id: Optional[str] = None,
+        sort_by: str = "created_at", sort_order: str = "desc",
+    ) -> list[Proposal]:
+        """List proposals with optional search, filtering, and sorting."""
+        db = await get_database()
+        match = self._build_list_match(org_id, status=status, query=query, outcome=outcome, client_id=client_id, project_id=project_id)
 
         sort_field = sort_by if sort_by in ("created_at", "updated_at", "title", "status", "outcome") else "created_at"
         sort_dir = -1 if sort_order.lower() == "desc" else 1
@@ -384,21 +395,7 @@ class ProposalService:
     ) -> int:
         """Count proposals matching the given filters."""
         db = await get_database()
-        match: dict = {"organization_id": org_id}
-        if status:
-            match["status"] = status
-        if outcome:
-            match["outcome"] = outcome
-        if client_id:
-            match["client_id"] = client_id
-        if project_id:
-            match["project_id"] = project_id
-        if query:
-            sanitized = re.escape(query.strip())
-            if sanitized:
-                match["$or"] = [
-                    {"title": {"$regex": sanitized, "$options": "i"}},
-                ]
+        match = self._build_list_match(org_id, status=status, query=query, outcome=outcome, client_id=client_id, project_id=project_id)
 
         total = 0
         for col_name in _PROPOSAL_COLLECTIONS:
