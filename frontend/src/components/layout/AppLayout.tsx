@@ -51,15 +51,25 @@ export function AppLayout() {
   }, [queryClient])
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="relative flex h-screen overflow-hidden bg-background">
+      {/* Subtle warm ambient backdrop so glassmorphic surfaces carry depth */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-[#5B4632]/15 blur-3xl dark:bg-[#5B4632]/25" />
+        <div className="absolute right-0 top-1/4 h-80 w-80 rounded-full bg-[#C8792C]/10 blur-3xl dark:bg-[#C8792C]/15" />
+        <div className="absolute bottom-0 left-1/3 h-72 w-72 rounded-full bg-[#F4D9A0]/15 blur-3xl dark:bg-[#F4D9A0]/5" />
+      </div>
+
       <Sidebar
         collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
       />
-      <div className="flex flex-1 flex-col overflow-hidden">
+
+      <div className="relative z-10 flex flex-1 flex-col overflow-hidden">
         <Topbar />
-        <main className="flex-1 overflow-y-auto p-6">
-          <Outlet />
+        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-[1440px]">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

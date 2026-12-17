@@ -92,8 +92,8 @@ export default function PublicShareView() {
         </span>
       </div>
 
-      <p className="text-center text-xs text-gray-400 mt-10">
-        Shared via Proposal Generator &middot; read-only link
+      <p className="text-center text-xs text-muted-foreground mt-10">
+        Shared via ProposIQ &middot; read-only link
       </p>
     </div>
   )

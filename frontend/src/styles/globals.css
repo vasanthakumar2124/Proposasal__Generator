@@ -4,64 +4,79 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
-    --sidebar-background: 222.2 84% 4.9%;
-    --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 221.2 83.2% 53.3%;
-    --sidebar-primary-foreground: 210 40% 98%;
-    --sidebar-accent: 217.2 32.6% 17.5%;
-    --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 217.2 32.6% 17.5%;
-    --sidebar-ring: 221.2 83.2% 53.3%;
+    --brand-mocha: 29 29% 28%;      /* #5B4632 */
+    --brand-gold: 41 80% 79%;       /* #F4D9A0 */
+    --brand-amber: 30 64% 48%;      /* #C8792C */
+
+    --background: 38 43% 97%;       /* Warm ivory #FBF8F3 */
+    --foreground: 28 33% 12%;       /* Deep espresso #291E14 */
+    --card: 38 50% 99%;
+    --card-foreground: 28 33% 12%;
+    --popover: 38 50% 99%;
+    --popover-foreground: 28 33% 12%;
+
+    --primary: 30 64% 44%;          /* Burnt Amber #B86D25 (WCAG accessible on light) */
+    --primary-foreground: 39 100% 97%;
+    --secondary: 37 38% 91%;        /* Warm sand */
+    --secondary-foreground: 29 29% 22%;
+    --muted: 37 32% 93%;
+    --muted-foreground: 29 18% 42%;
+    --accent: 41 64% 89%;           /* Soft Champagne Gold wash */
+    --accent-foreground: 29 29% 20%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 35 28% 84%;
+    --input: 35 28% 84%;
+    --ring: 30 64% 48%;             /* Burnt Amber #C8792C */
+    --radius: 0.75rem;
+
+    /* Rich Mocha-Espresso glassmorphic rail in light mode */
+    --sidebar-background: 28 31% 14%;
+    --sidebar-foreground: 39 58% 93%;
+    --sidebar-primary: 30 64% 48%;  /* Burnt Amber #C8792C */
+    --sidebar-primary-foreground: 41 88% 95%;
+    --sidebar-accent: 29 29% 22%;   /* Mocha Brown lift */
+    --sidebar-accent-foreground: 41 80% 82%;
+    --sidebar-border: 29 29% 24%;
+    --sidebar-ring: 41 80% 79%;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 224.3 76.3% 48%;
-    --sidebar-background: 222.2 84% 4.9%;
-    --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 217.2 91.2% 59.8%;
-    --sidebar-primary-foreground: 222.2 47.4% 11.2%;
-    --sidebar-accent: 217.2 32.6% 17.5%;
-    --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 217.2 32.6% 17.5%;
-    --sidebar-ring: 224.3 76.3% 48%;
+    --brand-mocha: 29 29% 28%;      /* #5B4632 */
+    --brand-gold: 41 80% 79%;       /* #F4D9A0 */
+    --brand-amber: 30 64% 48%;      /* #C8792C */
+
+    --background: 27 28% 7%;        /* Warm obsidian #17120D */
+    --foreground: 39 60% 94%;       /* Soft champagne ivory #F8EFE0 */
+    --card: 28 27% 11%;             /* Elevated espresso #241C14 */
+    --card-foreground: 39 60% 94%;
+    --popover: 28 27% 11%;
+    --popover-foreground: 39 60% 94%;
+
+    --primary: 30 64% 48%;          /* Burnt Amber #C8792C */
+    --primary-foreground: 39 100% 97%;
+    --secondary: 29 28% 17%;        /* Deep Mocha #382B1F */
+    --secondary-foreground: 41 80% 85%;
+    --muted: 29 24% 15%;
+    --muted-foreground: 34 22% 65%;
+    --accent: 29 29% 22%;           /* Mocha Brown #483728 */
+    --accent-foreground: 41 80% 79%; /* Champagne Gold #F4D9A0 */
+    --destructive: 0 68% 46%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 30 24% 21%;
+    --input: 30 24% 21%;
+    --ring: 41 80% 79%;             /* Champagne Gold focus ring */
+
+    --sidebar-background: 26 30% 8%;
+    --sidebar-foreground: 39 50% 90%;
+    --sidebar-primary: 30 64% 48%;
+    --sidebar-primary-foreground: 41 88% 95%;
+    --sidebar-accent: 29 29% 18%;
+    --sidebar-accent-foreground: 41 80% 79%;
+    --sidebar-border: 29 25% 18%;
+    --sidebar-ring: 41 80% 79%;
   }
 }
 
@@ -69,8 +84,131 @@
   * {
     @apply border-border;
   }
+
+  html {
+    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground selection:bg-[#C8792C]/30 selection:text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
+
+  code, pre, kbd {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+@layer components {
+  .glass-surface {
+    @apply bg-card/75 backdrop-blur-xl border border-border/70 shadow-sm;
+  }
+
+  .glass-header {
+    @apply bg-background/70 backdrop-blur-xl border-b border-border/70;
+  }
+
+  .glass-sidebar {
+    @apply bg-sidebar/95 backdrop-blur-xl border-r border-sidebar-border;
+  }
+
+  .brand-gradient-text {
+    background: linear-gradient(135deg, #F4D9A0 0%, #C8792C 60%, #E7AE66 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .brand-amber-glow {
+    box-shadow: 0 10px 30px -10px rgba(200, 121, 44, 0.35), 0 0 0 1px rgba(244, 217, 160, 0.14);
+  }
+}
+
+@keyframes neuralPulse {
+  0% {
+    stroke-dashoffset: 320;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -320;
+    opacity: 0;
+  }
+}
+
+@keyframes nodeGlow {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 1;
+  }
+}
+
+@keyframes sparkleTwinkle {
+  0%, 100% {
+    transform: scale(0.75) rotate(0deg);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.15) rotate(12deg);
+    opacity: 1;
+  }
+}
+
+@keyframes emblemFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-neural-pulse {
+  animation: neuralPulse var(--pulse-duration, 3.2s) linear infinite;
+  animation-delay: var(--pulse-delay, 0s);
+}
+
+.animate-node-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nodeGlow var(--glow-duration, 2.8s) ease-in-out infinite;
+  animation-delay: var(--glow-delay, 0s);
+}
+
+.animate-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sparkleTwinkle var(--sparkle-duration, 3.5s) ease-in-out infinite;
+  animation-delay: var(--sparkle-delay, 0s);
+}
+
+@keyframes docFloat {
+  0%, 100% {
+    opacity: 0.78;
+    filter: brightness(0.95);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.18);
+  }
+}
+
+.animate-doc-float {
+  animation: docFloat var(--doc-duration, 4.2s) ease-in-out infinite;
+  animation-delay: var(--doc-delay, 0s);
+}
+
+.animate-emblem-float {
+  animation: emblemFloat 5s ease-in-out infinite;
 }
