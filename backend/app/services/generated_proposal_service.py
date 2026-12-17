@@ -290,17 +290,19 @@ class GeneratedProposalService:
 
         title = reqs.get("project_name", "Untitled Proposal") if isinstance(reqs, dict) else "Untitled Proposal"
 
-        company_name = ""
-        company_logo = ""
+        company_name = ((company_profile or {}).get("company_name") or "").strip()
+        company_logo = ((company_profile or {}).get("logo_url") or "").strip()
         try:
             from app.services.organization_service import OrganizationService
 
             org = await OrganizationService().get_organization(org_id)
-            company_name = getattr(org, "name", "") or ""
-            branding = getattr(org, "branding", None)
-            company_logo = getattr(branding, "logo_url", "") or ""
+            if not company_name:
+                company_name = getattr(org, "name", "") or ""
+            if not company_logo:
+                branding = getattr(org, "branding", None)
+                company_logo = getattr(branding, "logo_url", "") or ""
         except Exception as e:
-            logger.warning("Could not resolve organization name: %s", e)
+            logger.warning("Could not resolve organization branding: %s", e)
 
         final_meta = _build_generation_metadata(normalized_context)
         final_meta["rubric_check"] = rubric_check

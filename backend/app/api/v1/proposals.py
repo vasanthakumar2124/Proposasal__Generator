@@ -18,6 +18,7 @@ from app.schemas.generation_context import RequirementAnalysisRequest, Requireme
 from app.schemas.proposal import ProposalCreateRequest, ProposalUpdateRequest, ProposalResponse
 from app.schemas.common import PaginatedResponse, MessageResponse
 from app.services.ai_edit_service import ai_edit_service
+from app.services.company_profile_service import CompanyProfileService
 from app.services.generation_context_service import analyze_manual, assert_generation_allowed
 from app.services.organization_service import OrganizationService
 from app.services.proposal_service import ProposalService
@@ -179,6 +180,17 @@ async def export_proposal(
     if not gen or gen.get("organization_id") != ctx.user.organization_id:
         raise HTTPException(status_code=404, detail="Proposal not found")
 
+    if not gen.get("company_logo") or not gen.get("company_name"):
+        try:
+            cp = await CompanyProfileService().get_profile(ctx.organization_id)
+            if cp:
+                if not gen.get("company_logo") and cp.logo_url:
+                    gen["company_logo"] = cp.logo_url
+                if not gen.get("company_name") and cp.company_name:
+                    gen["company_name"] = cp.company_name
+        except Exception:
+            pass
+
     # Normalize generated proposal for export renderers
     normalize_proposal(gen)
 
@@ -328,6 +340,12 @@ async def preview_proposal_document(
     try:
         org = await org_svc.get_organization(ctx.organization_id)
         org_branding = org.branding.model_dump() if hasattr(org, "branding") and org.branding else None
+    except Exception:
+        pass
+    try:
+        cp = await CompanyProfileService().get_profile(ctx.organization_id)
+        if cp and cp.logo_url and not (org_branding or {}).get("logo_url"):
+            org_branding = {**(org_branding or {}), "logo_url": cp.logo_url}
     except Exception:
         pass
     render_model = build_render_model_from_payload(payload, org_branding=org_branding)

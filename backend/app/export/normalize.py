@@ -1,7 +1,6 @@
 import base64
 import logging
 import re
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -143,11 +142,6 @@ def _encode_logo(path_or_url: str) -> str:
         return ""
 
 
-@lru_cache(maxsize=1)
-def _default_logo() -> str:
-    return _encode_logo(settings.DEFAULT_LOGO_PATH)
-
-
 def _parse_cost(value: Any) -> float:
     if isinstance(value, (int, float)):
         return float(value)
@@ -185,7 +179,7 @@ def normalize_proposal(proposal: dict) -> dict:
             "subtitle": "",
             "client_name": proposal.get("client_name", ""),
             "company_name": proposal.get("company_name") or "",
-            "company_logo": _encode_logo(proposal.get("company_logo", "")) or _default_logo(),
+            "company_logo": _encode_logo(proposal.get("company_logo", "")),
             "proposal_id": proposal.get("proposal_id", ""),
             "date": str(proposal.get("created_at", "")).split("T")[0],
             "version": str(proposal.get("version", "1.0")),
@@ -193,7 +187,7 @@ def normalize_proposal(proposal: dict) -> dict:
             "currency": currency,
         }
     else:
-        proposal["metadata"].setdefault("company_logo", _encode_logo(proposal.get("company_logo", "")) or _default_logo())
+        proposal["metadata"].setdefault("company_logo", _encode_logo(proposal.get("company_logo", "")))
         proposal["metadata"].setdefault("currency", currency)
         if not proposal["metadata"].get("company_name"):
             proposal["metadata"]["company_name"] = proposal.get("company_name") or ""
