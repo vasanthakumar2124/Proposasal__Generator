@@ -272,7 +272,7 @@
     <thead><tr><th>Week</th><th>Scope</th><th>Modules Used</th><th>Output</th></tr></thead>
     <tbody>
     {% for phase in timeline.phases %}
-    <tr><td>{% if phase.duration_weeks %}{{ phase.duration_weeks }} weeks{% endif %}</td><td>{{ phase.scope or "" }}</td><td>{{ phase.modules_used|join(", ") if phase.modules_used else "" }}</td><td>{{ phase.output or "" }}</td></tr>
+    <tr><td>{{ phase.week_range or (phase.duration_weeks ~ " weeks" if phase.duration_weeks else "") }}</td><td>{{ phase.scope or "" }}</td><td>{{ phase.modules_used|join(", ") if phase.modules_used else "" }}</td><td>{{ phase.output or "" }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

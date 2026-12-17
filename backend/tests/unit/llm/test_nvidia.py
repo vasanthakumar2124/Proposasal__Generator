@@ -88,3 +88,10 @@ class TestNvidiaIntegration:
         c = client_mod.LLMClient()
         with pytest.raises(RuntimeError, match="no content"):
             c._call_nvidia("meta/llama-3.3-70b-instruct", "prompt", 10, 0.3)
+
+    def test_writer_provider_chain_prioritizes_gemini_with_fallbacks(self):
+        from app.llm.models import WRITER_PROVIDER_CHAIN
+
+        assert WRITER_PROVIDER_CHAIN[0] == ("gemini", "default")
+        assert ("groq", "default") in WRITER_PROVIDER_CHAIN
+        assert ("nvidia", "default") in WRITER_PROVIDER_CHAIN

@@ -44,3 +44,12 @@ RFP_PROVIDER_CHAIN: list[tuple[str, str]] = [
     ("nvidia", "default"),
     ("groq", "fast"),
 ]
+
+# Free-tier Gemini 3.6 Flash delivers richer, non-repetitive prose and handles full
+# grounded context without aggressive 8K TPM throttling; Groq/NVIDIA remain fallbacks.
+WRITER_PROVIDER_CHAIN: list[tuple[str, str]] = [
+    ("gemini", "default"),
+    ("groq", "default"),
+    ("nvidia", "default"),
+    ("groq", "fast"),
+]

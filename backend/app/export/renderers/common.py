@@ -267,7 +267,7 @@ def _blocks_timeline(data: dict) -> list[tuple]:
                 if not isinstance(p, dict):
                     continue
                 rows.append([
-                    f"{p.get('duration_weeks', '')} weeks" if p.get("duration_weeks") else "",
+                    str(p.get("week_range") or (f"{p.get('duration_weeks', '')} weeks" if p.get("duration_weeks") else "")),
                     str(p.get("scope") or ""),
                     ", ".join(p.get("modules_used") or []) if isinstance(p.get("modules_used"), list) else "",
                     str(p.get("output") or ""),
