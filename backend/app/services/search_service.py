@@ -104,7 +104,11 @@ async def search_proposals(
     """Search proposals within the tenant."""
     db = await get_database()
 
-    base_match: dict[str, Any] = {"organization_id": org_id}
+    base_match: dict[str, Any] = {
+        "organization_id": org_id,
+        "is_archived": {"$ne": True},
+        "status": {"$ne": "archived"},
+    }
 
     # Text search across title
     if params.query:
@@ -175,7 +179,11 @@ async def search_projects(
     """Search projects within the tenant."""
     db = await get_database()
 
-    base_match: dict[str, Any] = {"organization_id": org_id}
+    base_match: dict[str, Any] = {
+        "organization_id": org_id,
+        "is_archived": {"$ne": True},
+        "status": {"$ne": "archived"},
+    }
 
     if params.query:
         text_filter = _build_text_filter(params.query, ["name", "description"])
@@ -242,7 +250,11 @@ async def search_clients(
     """Search clients within the tenant."""
     db = await get_database()
 
-    base_match: dict[str, Any] = {"organization_id": org_id}
+    base_match: dict[str, Any] = {
+        "organization_id": org_id,
+        "is_archived": {"$ne": True},
+        "status": {"$ne": "archived"},
+    }
 
     if params.query:
         text_filter = _build_text_filter(params.query, ["name", "contact_name", "industry"])
@@ -304,7 +316,11 @@ async def search_rfps(
     """Search RFPs within the tenant."""
     db = await get_database()
 
-    base_match: dict[str, Any] = {"organization_id": org_id}
+    base_match: dict[str, Any] = {
+        "organization_id": org_id,
+        "is_archived": {"$ne": True},
+        "status": {"$ne": "archived"},
+    }
 
     if params.query:
         text_filter = _build_text_filter(params.query, ["filename", "extraction.title"])
