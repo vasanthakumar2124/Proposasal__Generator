@@ -39,6 +39,21 @@ def _win_rate(won: int, lost: int) -> float:
     return round(won / decided, 3) if decided else 0.0
 
 
+_ACTIVE_PROPOSAL_FILTER = {
+    "is_archived": {"$ne": True},
+    "status": {"$ne": "archived"},
+}
+
+
+def _with_generated_union(match_filter: dict, *stages: dict) -> list[dict]:
+    """Combine `proposals` and `generated_proposals` under the same match filter."""
+    return [
+        {"$match": match_filter},
+        {"$unionWith": {"coll": "generated_proposals", "pipeline": [{"$match": match_filter}]}},
+        *stages,
+    ]
+
+
 class AnalyticsService:
     """Tenant-scoped analytics service."""
 
@@ -58,13 +73,13 @@ class AnalyticsService:
         database = await get_database()
         now = datetime.now(timezone.utc)
         date_filter = _build_date_filter(start, end)
-        base_match = {"organization_id": org_id, **date_filter}
+        base_match = {"organization_id": org_id, **_ACTIVE_PROPOSAL_FILTER, **date_filter}
 
         # --- Proposals by status ---
-        status_pipeline = [
-            {"$match": base_match},
+        status_pipeline = _with_generated_union(
+            base_match,
             {"$group": {"_id": "$status", "count": {"$sum": 1}}},
-        ]
+        )
         status_groups = await database.proposals.aggregate(status_pipeline).to_list(None)
         total_proposals = sum(s["count"] for s in status_groups)
         proposals_by_status = []
@@ -75,11 +90,11 @@ class AnalyticsService:
             proposals_by_status.append({"status": status_name, "count": count, "percentage": pct})
 
         # --- Outcome aggregation ---
-        outcome_match = {**base_match, "outcome": {"$ne": "pending"}}
-        outcome_pipeline = [
-            {"$match": outcome_match},
+        outcome_match = {**base_match, "outcome": {"$in": ["won", "lost", "no_decision"]}}
+        outcome_pipeline = _with_generated_union(
+            outcome_match,
             {"$group": {"_id": {"client_id": "$client_id", "outcome": "$outcome"}, "count": {"$sum": 1}}},
-        ]
+        )
         outcome_groups = await database.proposals.aggregate(outcome_pipeline).to_list(None)
         outcome_map: dict[str, int] = defaultdict(int)
         by_client_counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
@@ -127,24 +142,25 @@ class AnalyticsService:
                 }
                 for industry, counts in sorted(by_industry_counts.items())
             ]
-        pending_pipeline = [
-            {"$match": {**base_match, "outcome": "pending"}},
+        pending_match = {**base_match, "outcome": {"$nin": ["won", "lost", "no_decision"]}}
+        pending_pipeline = _with_generated_union(
+            pending_match,
             {"$count": "count"},
-        ]
+        )
         pending_result = await database.proposals.aggregate(pending_pipeline).to_list(1)
         pending = pending_result[0]["count"] if pending_result else 0
 
         # --- Proposal value (from project budgets) ---
-        value_pipeline = [
-            {"$match": {**base_match, "budget": {"$gt": 0}}},
-            {"$group": {"_id": None, "total": {"$sum": "$budget"}, "avg": {"$avg": "$budget"}, "count": {"$sum": 1}}},
-        ]
-        # Proposals don't have budget directly; use project budget via lookup
-        value_lookup_pipeline = [
-            {"$match": base_match},
+        value_lookup_pipeline = _with_generated_union(
+            base_match,
+            {"$addFields": {
+                "_proj_oid": {
+                    "$convert": {"input": "$project_id", "to": "objectId", "onError": None, "onNull": None}
+                }
+            }},
             {"$lookup": {
                 "from": "projects",
-                "localField": "project_id",
+                "localField": "_proj_oid",
                 "foreignField": "_id",
                 "as": "project",
             }},
@@ -156,7 +172,7 @@ class AnalyticsService:
                 "avg_value": {"$avg": "$project.budget"},
                 "count": {"$sum": 1},
             }},
-        ]
+        )
         value_result = await database.proposals.aggregate(value_lookup_pipeline).to_list(1)
         total_value = value_result[0]["total_value"] if value_result else None
         avg_value = value_result[0]["avg_value"] if value_result else None
@@ -173,14 +189,14 @@ class AnalyticsService:
         }
 
         # --- Proposals over time (daily) ---
-        time_pipeline = [
-            {"$match": base_match},
+        time_pipeline = _with_generated_union(
+            {**base_match, "created_at": {"$type": "date"}},
             {"$group": {
                 "_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$created_at"}},
                 "count": {"$sum": 1},
             }},
             {"$sort": {"_id": 1}},
-        ]
+        )
         time_groups = await database.proposals.aggregate(time_pipeline).to_list(None)
         proposals_over_time = [
             {"date": t["_id"], "count": t["count"]}
@@ -230,7 +246,7 @@ class AnalyticsService:
         }
 
         # --- Generation stats from generated_proposals ---
-        gen_match = {"organization_id": org_id, **date_filter}
+        gen_match = {"organization_id": org_id, **_ACTIVE_PROPOSAL_FILTER, **date_filter}
         gen_total_pipeline = [
             {"$match": gen_match},
             {"$group": {"_id": "$status", "count": {"$sum": 1}}},
@@ -238,7 +254,9 @@ class AnalyticsService:
         gen_groups = await database.generated_proposals.aggregate(gen_total_pipeline).to_list(None)
         gen_map = {g["_id"]: g["count"] for g in gen_groups}
         gen_total = sum(gen_map.values())
-        gen_successful = gen_map.get("draft", 0)  # "draft" means generated successfully
+        gen_successful = sum(
+            gen_map.get(st, 0) for st in ("draft", "review", "approved", "sent")
+        )
         gen_failed = gen_map.get("error", 0)
         gen_success_rate = round(gen_successful / gen_total, 3) if gen_total else 0.0
 
@@ -273,7 +291,7 @@ class AnalyticsService:
         plan_id = sub["plan_id"] if sub else "free"
         plan_limits = PLAN_LIMITS.get(plan_id, PLAN_LIMITS["free"])
         proposals_limit = plan_limits["proposals_per_month"]
-        proposals_used = usage_doc.get("proposals_generated", 0) if usage_doc else 0
+        proposals_used = usage_doc.get("proposals_generated", 0) if usage_doc is not None else gen_total
         proposals_remaining = max(0, proposals_limit - proposals_used) if proposals_limit > 0 else 0
         usage_pct = round(proposals_used / proposals_limit * 100, 1) if proposals_limit > 0 else 0.0
 
@@ -290,8 +308,9 @@ class AnalyticsService:
         }
 
         # --- Recent proposals ---
-        recent_pipeline = [
-            {"$match": {"organization_id": org_id}},
+        active_org_match = {"organization_id": org_id, **_ACTIVE_PROPOSAL_FILTER, "created_at": {"$type": "date"}}
+        recent_pipeline = _with_generated_union(
+            active_org_match,
             {"$sort": {"created_at": -1}},
             {"$limit": 10},
             {"$project": {
@@ -301,7 +320,7 @@ class AnalyticsService:
                 "outcome": 1,
                 "created_at": {"$dateToString": {"format": "%Y-%m-%dT%H:%M:%SZ", "date": "$created_at"}},
             }},
-        ]
+        )
         recent = await database.proposals.aggregate(recent_pipeline).to_list(10)
         recent_proposals = [
             {

@@ -22,6 +22,10 @@ export function useGenerateProposal() {
   return useMutation({
     mutationFn: (args: { data: GenerateProposalInput; idempotencyKey?: string }) =>
       proposalsApi.generate(args.data, args.idempotencyKey),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['proposals'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['proposals'] })
+      qc.invalidateQueries({ queryKey: ['analytics-overview'] })
+      qc.invalidateQueries({ queryKey: ['analytics-dashboard'] })
+    },
   })
 }

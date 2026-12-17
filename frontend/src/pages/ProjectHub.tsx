@@ -138,7 +138,11 @@ export default function ProjectHub() {
         crypto.randomUUID()
       )
       const genId = result.data._id
+      queryClient.invalidateQueries({ queryKey: ['analytics-overview'] })
+      queryClient.invalidateQueries({ queryKey: ['analytics-dashboard'] })
       await waitForProposalGeneration(genId, 15 * 60 * 1000)
+      queryClient.invalidateQueries({ queryKey: ['analytics-overview'] })
+      queryClient.invalidateQueries({ queryKey: ['analytics-dashboard'] })
       navigate(`/proposals/${genId}`)
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || (err as Error)?.message || 'Generation failed'

@@ -126,7 +126,11 @@ export default function ProposalDetail() {
         crypto.randomUUID(),
       )
       const newId = result.data._id
+      queryClient.invalidateQueries({ queryKey: ['analytics-overview'] })
+      queryClient.invalidateQueries({ queryKey: ['analytics-dashboard'] })
       await waitForProposalGeneration(newId, 15 * 60 * 1000)
+      queryClient.invalidateQueries({ queryKey: ['analytics-overview'] })
+      queryClient.invalidateQueries({ queryKey: ['analytics-dashboard'] })
       navigate(`/proposals/${newId}`)
     } catch (err) {
       addToast((err as Error)?.message || 'Retry failed')

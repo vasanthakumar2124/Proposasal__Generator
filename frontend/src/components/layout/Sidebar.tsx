@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { cn } from '../../lib/utils'
 import { useAppSelector } from '../../store/hooks'
+import { useLogout } from '../../hooks/useLogout'
 import {
   LayoutDashboard,
   FolderOpen,
@@ -10,6 +11,7 @@ import {
   BookOpen,
   Settings,
   Sparkles,
+  LogOut,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { BrandLogo } from '../brand/BrandLogo'
@@ -30,6 +32,7 @@ interface SidebarProps {
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const navigate = useNavigate()
   const { user } = useAppSelector((state) => state.auth)
+  const handleLogout = useLogout()
 
   return (
     <aside
@@ -123,19 +126,19 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         ))}
       </nav>
 
-      <div className="border-t border-sidebar-border/80 p-3">
+      <div className="border-t border-sidebar-border/80 p-3 space-y-2">
         {user && (
           <button
             type="button"
             onClick={() => navigate('/settings?tab=profile')}
-            title={collapsed ? user.name : undefined}
+            title="My Profile"
             className={cn(
               'flex w-full items-center gap-3 rounded-xl border border-sidebar-border/60 bg-sidebar-accent/40 p-2 text-left transition-colors hover:border-[#F4D9A0]/25 hover:bg-sidebar-accent',
               collapsed && 'justify-center p-1.5'
             )}
           >
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#C8792C] to-[#5B4632] text-xs font-bold text-[#F4D9A0] ring-1 ring-[#F4D9A0]/30">
-              {user.name.charAt(0).toUpperCase()}
+              {(user.name || 'U').charAt(0).toUpperCase()}
             </div>
             {!collapsed && (
               <div className="min-w-0 flex-1">
@@ -145,6 +148,19 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
             )}
           </button>
         )}
+        <button
+          type="button"
+          onClick={handleLogout}
+          title="Log Out"
+          aria-label="Log Out"
+          className={cn(
+            'flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-sidebar-foreground/75 transition-colors hover:bg-rose-500/15 hover:text-rose-300',
+            collapsed && 'justify-center px-2'
+          )}
+        >
+          <LogOut className="h-4 w-4 shrink-0" />
+          {!collapsed && <span>Log Out</span>}
+        </button>
       </div>
     </aside>
   )

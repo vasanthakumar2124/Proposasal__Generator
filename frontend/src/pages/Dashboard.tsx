@@ -8,8 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
 import {
-  FileText, Users, TrendingUp, FolderOpen, Plus, Sparkles,
-  Trophy, Target, DollarSign, Activity, BarChart3, Zap, Clock, AlertCircle,
+  FileText, Users, FolderOpen, Plus, Sparkles,
+  Trophy, Target, DollarSign, Activity, BarChart3, Zap, Clock, AlertCircle, RefreshCw,
 } from 'lucide-react'
 
 const AnalyticsPage = lazy(() => import('./Analytics'))
@@ -123,10 +123,20 @@ export default function Dashboard() {
     return { from, to }
   }, [datePreset])
 
-  const { data: analytics, isLoading, error } = useQuery({
+  const { data: analytics, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['analytics-overview', datePreset],
     queryFn: () => analyticsApi.getOverview(dateParams),
     enabled: activeTab === 'overview',
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => {
+      const recent = query.state.data?.data?.recent_proposals || []
+      const hasInFlight = recent.some(
+        (p: { status?: string }) => p.status === 'processing' || p.status === 'generating'
+      )
+      return hasInFlight ? 4000 : false
+    },
   })
 
   if (activeTab === 'analytics') {
@@ -195,6 +205,10 @@ export default function Dashboard() {
           <p className="text-muted-foreground">Here&apos;s your proposal overview</p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" onClick={() => refetch()} disabled={isFetching} title="Refresh analytics">
+            <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
           <Button variant="outline" onClick={() => switchTab('analytics')}>
             <BarChart3 className="mr-2 h-4 w-4" />
             Analytics

@@ -5,13 +5,21 @@ import { MemoryRouter, Route, Routes, useSearchParams } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Topbar } from './Topbar'
 import { activityApi } from '../../api/activity'
+import { authApi } from '../../api/auth'
 
 vi.mock('../../api/activity', () => ({
   activityApi: { list: vi.fn() },
 }))
 
+vi.mock('../../api/auth', () => ({
+  authApi: { logout: vi.fn().mockResolvedValue({ data: { message: 'Logged out' } }) },
+}))
+
+const mockDispatch = vi.fn()
+
 vi.mock('../../store/hooks', () => ({
-  useAppSelector: () => ({ user: { name: 'Test User' } }),
+  useAppSelector: () => ({ user: { name: 'Test User', email: 'test@proposiq.ai' } }),
+  useAppDispatch: () => mockDispatch,
 }))
 
 vi.mock('../../providers/ThemeProvider', () => ({
@@ -47,6 +55,7 @@ function renderTopbar() {
           <Route path="/" element={<Topbar />} />
           <Route path="/history" element={<HistoryProbe />} />
           <Route path="/settings" element={<SettingsProbe />} />
+          <Route path="/login" element={<div>LoginPage</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -112,5 +121,23 @@ describe('Topbar', () => {
     expect(paletteInput).toBeInTheDocument()
     await userEvent.type(paletteInput, 'Analytics')
     expect(screen.getByText('Detailed Win Analytics')).toBeInTheDocument()
+  })
+
+  it('opens user menu dropdown and navigates to My Profile', async () => {
+    renderTopbar()
+    await userEvent.click(screen.getByRole('button', { name: /user menu/i }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: /my profile/i }))
+    expect(await screen.findByText('SettingsPage')).toBeInTheDocument()
+    expect(screen.getByTestId('tab')).toHaveTextContent('profile')
+  })
+
+  it('logs out from user menu dropdown and navigates to /login', async () => {
+    mockDispatch.mockClear()
+    renderTopbar()
+    await userEvent.click(screen.getByRole('button', { name: /user menu/i }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: /log out/i }))
+    expect(authApi.logout).toHaveBeenCalled()
+    expect(mockDispatch).toHaveBeenCalled()
+    expect(await screen.findByText('LoginPage')).toBeInTheDocument()
   })
 })

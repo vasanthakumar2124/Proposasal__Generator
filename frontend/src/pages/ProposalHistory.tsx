@@ -68,6 +68,8 @@ export default function ProposalHistory() {
       setPendingDelete(null)
       setDeleteError('')
       queryClient.invalidateQueries({ queryKey: ['proposals'] })
+      queryClient.invalidateQueries({ queryKey: ['analytics-overview'] })
+      queryClient.invalidateQueries({ queryKey: ['analytics-dashboard'] })
     },
     onError: (err: unknown) => {
       setDeleteError(

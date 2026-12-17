@@ -1,16 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { authApi } from '../api/auth'
 import { fetchCurrentUser } from '../store/slices/authSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
+import { useLogout } from '../hooks/useLogout'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Badge } from '../components/ui/Badge'
+import { Skeleton } from '../components/ui/Skeleton'
 import { useToast } from '../hooks/useToast'
 import { Toast } from '../components/ui/Toast'
-import { User as UserIcon, Mail, Building2, ShieldCheck, CalendarDays, Save, Loader2 } from 'lucide-react'
+import { User as UserIcon, Mail, Building2, ShieldCheck, CalendarDays, Save, Loader2, LogOut } from 'lucide-react'
 
 const ROLE_BADGES: Record<string, string> = {
   admin: 'bg-purple-100 text-purple-800',
@@ -21,11 +23,19 @@ const ROLE_BADGES: Record<string, string> = {
 export default function Profile() {
   const navigate = useNavigate()
   const dispatch = useAppDispatch()
+  const handleLogout = useLogout()
   const { user } = useAppSelector((state) => state.auth)
   const { toasts, addToast, removeToast } = useToast()
 
   const [name, setName] = useState(user?.name || '')
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '')
+
+  useEffect(() => {
+    if (user) {
+      setName(user.name || '')
+      setAvatarUrl(user.avatar_url || '')
+    }
+  }, [user])
 
   const saveMutation = useMutation({
     mutationFn: () => authApi.updateMe({ name, avatar_url: avatarUrl }),
@@ -39,7 +49,14 @@ export default function Profile() {
     },
   })
 
-  if (!user) return null
+  if (!user) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-4">
+        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-48" />
+      </div>
+    )
+  }
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -109,23 +126,31 @@ export default function Profile() {
           <div className="flex items-center gap-3">
             <CalendarDays className="h-4 w-4 text-muted-foreground" />
             <span className="w-32 text-muted-foreground">Member since</span>
-            <span className="font-medium">{new Date(user.created_at).toLocaleDateString()}</span>
+            <span className="font-medium">
+              {user.created_at ? new Date(user.created_at).toLocaleDateString() : '—'}
+            </span>
           </div>
         </CardContent>
       </Card>
 
-      <div className="flex items-center justify-end gap-2">
-        <Button variant="outline" onClick={() => navigate('/settings')}>
-          Organization settings
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="outline" onClick={handleLogout} className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400">
+          <LogOut className="mr-2 h-4 w-4" />
+          Log Out
         </Button>
-        <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
-          {saveMutation.isPending ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="mr-2 h-4 w-4" />
-          )}
-          Save profile
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => navigate('/settings')}>
+            Organization settings
+          </Button>
+          <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
+            {saveMutation.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="mr-2 h-4 w-4" />
+            )}
+            Save profile
+          </Button>
+        </div>
       </div>
     </div>
   )

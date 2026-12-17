@@ -50,6 +50,9 @@ export default function AnalyticsPage() {
   const { data, isLoading, error } = useQuery({
     queryKey: ['analytics-overview', datePreset],
     queryFn: () => analyticsApi.getOverview(dateParams),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   })
 
   if (isLoading) {

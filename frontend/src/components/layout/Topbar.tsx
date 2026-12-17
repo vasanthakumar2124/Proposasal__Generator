@@ -15,13 +15,18 @@ import {
   CheckCircle2,
   XCircle,
   ChevronRight,
+  ChevronDown,
   Command,
   Sparkles,
+  User as UserIcon,
+  Settings as SettingsIcon,
+  LogOut,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { useTheme } from '../../providers/ThemeProvider'
 import { useAppSelector } from '../../store/hooks'
+import { useLogout } from '../../hooks/useLogout'
 import { activityApi } from '../../api/activity'
 import { CommandPalette } from './CommandPalette'
 
@@ -50,10 +55,13 @@ export function Topbar() {
   const { theme, setTheme } = useTheme()
   const { user } = useAppSelector((state) => state.auth)
   const navigate = useNavigate()
+  const handleLogout = useLogout()
   const [search, setSearch] = useState('')
   const [bellOpen, setBellOpen] = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
   const bellRef = useRef<HTMLDivElement>(null)
+  const userMenuRef = useRef<HTMLDivElement>(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['topbar-notifications'],
@@ -66,11 +74,17 @@ export function Topbar() {
       if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
         setBellOpen(false)
       }
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false)
+      }
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setCommandOpen((prev) => !prev)
+      } else if (e.key === 'Escape') {
+        setBellOpen(false)
+        setUserMenuOpen(false)
       }
     }
     document.addEventListener('mousedown', onClick)
@@ -146,7 +160,10 @@ export function Topbar() {
               variant="ghost"
               size="icon"
               className="relative h-9 w-9 rounded-xl border border-transparent hover:border-border/70 hover:bg-card/70"
-              onClick={() => setBellOpen(!bellOpen)}
+              onClick={() => {
+                setUserMenuOpen(false)
+                setBellOpen(!bellOpen)
+              }}
               title="Notifications"
             >
               <Bell className="h-4 w-4" />
@@ -206,16 +223,76 @@ export function Topbar() {
           </div>
 
           {user && (
-            <button
-              type="button"
-              onClick={() => navigate('/settings?tab=profile')}
-              className="flex items-center gap-2.5 rounded-xl border border-border/70 bg-card/60 py-1 pl-1.5 pr-2.5 transition-colors hover:border-[#C8792C]/40 hover:bg-card"
-            >
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#C8792C] to-[#5B4632] text-xs font-bold text-[#F4D9A0]">
-                {user.name.charAt(0).toUpperCase()}
-              </div>
-              <span className="hidden text-sm font-medium md:block">{user.name}</span>
-            </button>
+            <div className="relative" ref={userMenuRef}>
+              <button
+                type="button"
+                aria-label="User menu"
+                aria-expanded={userMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => {
+                  setBellOpen(false)
+                  setUserMenuOpen((prev) => !prev)
+                }}
+                className="flex items-center gap-2 rounded-xl border border-border/70 bg-card/60 py-1 pl-1.5 pr-2.5 transition-colors hover:border-[#C8792C]/40 hover:bg-card"
+              >
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#C8792C] to-[#5B4632] text-xs font-bold text-[#F4D9A0]">
+                  {(user.name || 'U').charAt(0).toUpperCase()}
+                </div>
+                <span className="hidden text-sm font-medium md:block">{user.name}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              </button>
+
+              {userMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-2xl border border-border/80 bg-card/95 p-1.5 shadow-xl backdrop-blur-2xl"
+                >
+                  <div className="border-b border-border/70 px-3 py-2">
+                    <p className="truncate text-sm font-semibold">{user.name}</p>
+                    {user.email && (
+                      <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                    )}
+                  </div>
+                  <div className="py-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false)
+                        navigate('/settings?tab=profile')
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/60"
+                    >
+                      <UserIcon className="h-4 w-4 text-[#C8792C] dark:text-[#F4D9A0]" />
+                      My Profile
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false)
+                        navigate('/settings')
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/60"
+                    >
+                      <SettingsIcon className="h-4 w-4 text-muted-foreground" />
+                      Settings
+                    </button>
+                  </div>
+                  <div className="border-t border-border/70 pt-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-rose-600 transition-colors hover:bg-rose-500/10 dark:text-rose-400"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Log Out
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </header>
