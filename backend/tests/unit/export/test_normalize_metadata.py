@@ -32,16 +32,21 @@ class TestNormalizeMetadata:
             f"company_name leaked organization_id: {company_name!r}"
         )
 
-    def test_company_logo_defaults_to_data_uri(self):
+    def test_company_logo_empty_when_not_configured(self):
         raw = {"title": "Bus Website"}
         result = normalize_proposal(raw)
-        logo = result["metadata"]["company_logo"]
-        assert logo.startswith("data:image/")
+        assert result["metadata"]["company_logo"] == ""
 
-    def test_company_logo_uses_explicit_value(self):
-        raw = {"title": "Bus Website", "company_logo": "/tmp/custom.png"}
+    def test_company_logo_uses_explicit_value(self, tmp_path):
+        logo_file = tmp_path / "custom.png"
+        logo_file.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+        raw = {"title": "Bus Website", "company_logo": str(logo_file)}
         result = normalize_proposal(raw)
-        assert result["metadata"]["company_logo"].startswith("data:image/")
+        assert result["metadata"]["company_logo"].startswith("data:image/png;base64,")
+
+        data_uri = "data:image/png;base64,iVBORw0KGgo="
+        raw_uri = {"title": "Bus Website", "company_logo": data_uri}
+        assert normalize_proposal(raw_uri)["metadata"]["company_logo"] == data_uri
 
     def test_metadata_not_overwritten_when_already_present(self):
         raw = {
@@ -67,3 +72,21 @@ class TestNormalizeMetadata:
         meta = result["metadata"]
         assert meta["proposal_title"] == "Proposal"
         assert meta["version"] == "1.0"
+
+    def test_html_renderer_omits_cover_logo_when_empty_and_renders_when_present(self):
+        from app.export.renderers.html_renderer import html_pdf_renderer
+
+        no_logo_html = html_pdf_renderer.render_html(
+            normalize_proposal({"title": "ABC Bid", "company_name": "abc"})
+        )
+        assert 'class="logo"' not in no_logo_html
+
+        with_logo_html = html_pdf_renderer.render_html(
+            normalize_proposal({
+                "title": "ABC Bid",
+                "company_name": "abc",
+                "company_logo": "data:image/png;base64,iVBORw0KGgo=",
+            })
+        )
+        assert 'class="logo"' in with_logo_html
+        assert "data:image/png;base64,iVBORw0KGgo=" in with_logo_html

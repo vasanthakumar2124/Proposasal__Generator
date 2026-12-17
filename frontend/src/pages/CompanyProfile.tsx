@@ -6,7 +6,7 @@ import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
-import { Save, Plus, X, Building2, Shield, CreditCard, FileText, Palette } from 'lucide-react'
+import { Save, Plus, X, Upload, Building2, Shield, CreditCard, FileText, Palette } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -61,6 +61,7 @@ function listToComma(items: string[] | undefined): string {
 export default function CompanyProfilePage() {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
+  const [logoError, setLogoError] = useState('')
 
   const { data, isLoading } = useQuery({
     queryKey: ['company-profile'],
@@ -332,8 +333,63 @@ export default function CompanyProfilePage() {
                 </div>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Logo URL</label>
-                <Input placeholder="https://..." {...form.register('logo_url')} />
+                <label className="text-sm font-medium">Company Logo (URL or Upload PNG/JPG/SVG)</label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Input
+                    className="flex-1 min-w-[220px]"
+                    placeholder="https://... or upload an image file"
+                    {...form.register('logo_url')}
+                  />
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent">
+                    <Upload className="h-4 w-4" />
+                    <span>Upload Logo</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        if (file.size > 512 * 1024) {
+                          setLogoError('Logo image must be under 512 KB.')
+                          return
+                        }
+                        setLogoError('')
+                        const reader = new FileReader()
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            form.setValue('logo_url', reader.result, { shouldDirty: true })
+                          }
+                        }
+                        reader.readAsDataURL(file)
+                      }}
+                    />
+                  </label>
+                  {form.watch('logo_url') && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setLogoError('')
+                        form.setValue('logo_url', '', { shouldDirty: true })
+                      }}
+                    >
+                      Clear
+                    </Button>
+                  )}
+                </div>
+                {logoError && <p className="text-xs text-destructive">{logoError}</p>}
+                {form.watch('logo_url') && (
+                  <div className="mt-2 inline-flex items-center gap-3 rounded-md border bg-muted/30 p-2">
+                    <img
+                      src={form.watch('logo_url')}
+                      alt="Company logo preview"
+                      className="h-10 max-w-[140px] object-contain"
+                    />
+                    <span className="text-xs text-muted-foreground">Cover page logo preview</span>
+                  </div>
+                )}
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Proposal Footer</label>
@@ -426,7 +482,16 @@ export default function CompanyProfilePage() {
             <InfoRow label="Tax ID" value={profile.tax_id} />
             <InfoRow label="Insurance" value={profile.insurance_coverage} />
             <InfoRow label="NDA Available" value={profile.nda_available ? 'Yes' : 'No'} />
-            <InfoRow label="Logo URL" value={profile.logo_url} />
+            {profile.logo_url && (
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm text-muted-foreground">Company Logo</span>
+                <img
+                  src={profile.logo_url}
+                  alt="Company logo"
+                  className="h-8 max-w-[120px] rounded border bg-white object-contain p-0.5"
+                />
+              </div>
+            )}
             <InfoRow label="Footer" value={profile.proposal_footer} />
             <InfoRow label="Disclaimer" value={profile.proposal_disclaimer} />
           </CardContent>
