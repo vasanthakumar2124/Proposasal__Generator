@@ -80,13 +80,16 @@ def scrub_internal_jargon(text: str) -> str:
     )
 
 
+def _clean_unicode_only(text: str) -> str:
+    cleaned = text.translate(_UNICODE_REPLACEMENTS)
+    return "".join(ch for ch in cleaned if ord(ch) >= 32 or ch in "\n\r\t")
+
+
 def sanitize_export_text(text: str, ascii_safe: bool = False) -> str:
     """Normalize problematic LLM/PDF Unicode glyphs and scrub leaked schema keys."""
     if not text:
         return text
-    cleaned = scrub_internal_jargon(text)
-    cleaned = cleaned.translate(_UNICODE_REPLACEMENTS)
-    cleaned = "".join(ch for ch in cleaned if ord(ch) >= 32 or ch in "\n\r\t")
+    cleaned = _clean_unicode_only(scrub_internal_jargon(text))
     if ascii_safe:
         cleaned = cleaned.translate(_ASCII_EXTRA_REPLACEMENTS)
         cleaned = cleaned.encode("latin-1", errors="ignore").decode("latin-1")
@@ -94,7 +97,7 @@ def sanitize_export_text(text: str, ascii_safe: bool = False) -> str:
 
 
 def _sanitize_export_data(value: Any) -> Any:
-    """Recursively normalize text leaves across exported proposal structures."""
+    """Recursively normalize text leaves and dynamic dict keys across exports."""
     if isinstance(value, str):
         if value.startswith("data:"):
             return value
@@ -102,7 +105,10 @@ def _sanitize_export_data(value: Any) -> Any:
     if isinstance(value, list):
         return [_sanitize_export_data(item) for item in value]
     if isinstance(value, dict):
-        return {k: _sanitize_export_data(v) for k, v in value.items()}
+        return {
+            (_clean_unicode_only(k) if isinstance(k, str) else k): _sanitize_export_data(v)
+            for k, v in value.items()
+        }
     return value
 
 

@@ -174,3 +174,18 @@ class TestWriterAgentBatching:
         assert "module_data" not in arch
         assert "the recommended technology stack" in arch
         assert "the planned module scope" in arch
+
+    def test_writer_routes_real_llm_client_via_gemini_writer_chain(self):
+        from app.llm.models import WRITER_PROVIDER_CHAIN
+
+        seen = []
+
+        class ChainAwareLLM(FakeLLM):
+            def generate_json(self, prompt, complexity="simple", max_tokens=2048, preferred_providers=None):
+                seen.append(preferred_providers)
+                return super().generate_json(prompt, complexity=complexity, max_tokens=max_tokens)
+
+        agent = WriterAgent(ChainAwareLLM())
+        agent.run(self._state())
+        assert seen
+        assert all(p == WRITER_PROVIDER_CHAIN for p in seen)

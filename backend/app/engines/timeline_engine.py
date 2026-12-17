@@ -186,6 +186,8 @@ class TimelineEngine(BaseEngine):
         if target_weeks is not None and target_weeks < template_weeks:
             phases = _scale_phases(phases, target_weeks)
 
+        self._enrich_week_details(phases, modules)
+
         total_weeks = sum(p["duration_weeks"] for p in phases)
         total_months = round(total_weeks / 4.33, 1)
 
@@ -208,3 +210,39 @@ class TimelineEngine(BaseEngine):
         if target_date_iso:
             result["target_go_live_date"] = target_date_iso
         return result
+
+    @staticmethod
+    def _enrich_week_details(phases: list[dict], modules: list) -> None:
+        """Populate Quibo-style Week / Scope / Modules Used / Output fields per phase."""
+        module_names = [
+            str(m.get("name") or m.get("module_name") or m).strip()
+            for m in (modules or [])
+            if (isinstance(m, dict) and (m.get("name") or m.get("module_name"))) or (isinstance(m, str) and m.strip())
+        ]
+        total_phases = max(len(phases), 1)
+        cursor_week = 1
+        for idx, phase in enumerate(phases):
+            dur = max(int(phase.get("duration_weeks", 1) or 1), 1)
+            end_week = cursor_week + dur - 1
+            week_range = f"Week {cursor_week}" if dur == 1 else f"Weeks {cursor_week}-{end_week}"
+            cursor_week = end_week + 1
+
+            activities = [str(a).strip() for a in (phase.get("activities") or []) if str(a).strip()]
+            deliverables = [str(d).strip() for d in (phase.get("deliverables") or []) if str(d).strip()]
+            phase_name = str(phase.get("name") or f"Phase {idx + 1}").strip()
+
+            if module_names:
+                if idx == 0 or idx == total_phases - 1:
+                    assigned = module_names[:3]
+                else:
+                    build_slots = max(total_phases - 2, 1)
+                    slice_start = ((idx - 1) * len(module_names)) // build_slots
+                    slice_end = max(slice_start + 1, (idx * len(module_names)) // build_slots)
+                    assigned = module_names[slice_start:slice_end] or module_names[:2]
+            else:
+                assigned = ["Core Platform"]
+
+            phase["week_range"] = week_range
+            phase["scope"] = f"{phase_name}: {', '.join(activities[:3])}" if activities else phase_name
+            phase["modules_used"] = assigned
+            phase["output"] = ", ".join(deliverables[:3]) if deliverables else f"{phase_name} sign-off"

@@ -74,3 +74,22 @@ class TestTimelineEngineDeadlineAnchoring:
         }
         business_engines_node(state)
         assert captured["deadlines"] == [{"name": "Go-Live", "date": "2026-06-01", "mandatory": True}]
+
+    def test_timeline_enriches_week_range_scope_modules_and_output(self):
+        result = self.engine.run({
+            "module_data": {
+                "modules": [
+                    {"name": "Stream Ingest"},
+                    {"name": "Alerting"},
+                    {"name": "Dashboard"},
+                    {"name": "Audit Log"},
+                    {"name": "Reporting"},
+                ]
+            },
+            "industry_data": {"complexity": "medium"},
+        })
+        first = result["phases"][0]
+        assert first["week_range"].startswith("Weeks 1-")
+        assert first["scope"].startswith("Discovery & Architecture:")
+        assert "Stream Ingest" in first["modules_used"]
+        assert "Requirements specification" in first["output"]

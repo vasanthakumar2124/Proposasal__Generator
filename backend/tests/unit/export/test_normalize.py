@@ -135,3 +135,15 @@ class TestNormalizeProposal:
         assert "roi_data" not in overview
         assert "the recommended technology stack" in overview
         assert "the the" not in overview
+
+    def test_normalize_sanitizes_unicode_hyphens_in_dict_keys(self):
+        raw = {
+            "pricing": {
+                "effort_breakdown": {
+                    "Real\u2011Time Telemetry": {"hours": 80, "hourly_rate": 60, "cost": 4800},
+                }
+            }
+        }
+        result = normalize_proposal(raw)
+        assert "Real-Time Telemetry" in result["pricing"]["effort_breakdown"]
+        assert "Real\u2011Time Telemetry" not in result["pricing"]["effort_breakdown"]

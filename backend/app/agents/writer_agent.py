@@ -7,6 +7,7 @@ from app.agents.base import BaseAgent
 from app.agents.context_packager import build_batch_context, maybe_split_batch
 from app.config.settings import settings
 from app.export.normalize import scrub_internal_jargon
+from app.llm.models import WRITER_PROVIDER_CHAIN
 from app.llm.prompts import WRITER_SYSTEM_PROMPT, WRITER_BATCHES, build_writer_template
 from app.llm.tokenizer import estimate_tokens
 
@@ -146,8 +147,9 @@ class WriterAgent(BaseAgent):
             )
 
             for sub_keys, context_payload in sub_batches:
-                if i > 0 and WRITER_BATCH_PACING_SECONDS:
-                    time.sleep(WRITER_BATCH_PACING_SECONDS)
+                pacing = 1 if settings.GEMINI_API_KEY else WRITER_BATCH_PACING_SECONDS
+                if i > 0 and pacing:
+                    time.sleep(pacing)
 
                 result = self._run_batch(
                     sub_keys,
@@ -212,7 +214,12 @@ class WriterAgent(BaseAgent):
             "/".join(batch_keys), estimated_input, complexity, max_tokens,
         )
 
-        result = self._llm_json(prompt, complexity=complexity, max_tokens=max_tokens)
+        result = self._llm_json(
+            prompt,
+            complexity=complexity,
+            max_tokens=max_tokens,
+            preferred_providers=WRITER_PROVIDER_CHAIN,
+        )
         if "_parse_error" in result:
             logger.warning(
                 "Writer batch %s parse failure (%s), retrying once with strict JSON instruction",
@@ -225,7 +232,12 @@ class WriterAgent(BaseAgent):
                 + "valid JSON object with exactly the batch section names as top-level keys and "
                 + "exactly the listed fields. No markdown fences, no commentary, no trailing text."
             )
-            result = self._llm_json(strict_prompt, complexity=complexity, max_tokens=max_tokens)
+            result = self._llm_json(
+                strict_prompt,
+                complexity=complexity,
+                max_tokens=max_tokens,
+                preferred_providers=WRITER_PROVIDER_CHAIN,
+            )
         return _scrub_draft_value(result)
 
 
