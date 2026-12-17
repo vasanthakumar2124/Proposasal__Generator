@@ -104,4 +104,13 @@ describe('Topbar', () => {
     expect(await screen.findByText('SettingsPage')).toBeInTheDocument()
     expect(screen.getByTestId('tab')).toHaveTextContent('activity')
   })
+
+  it('opens the command palette via the command button and filters commands', async () => {
+    renderTopbar()
+    await userEvent.click(screen.getByRole('button', { name: /open command bar/i }))
+    const paletteInput = await screen.findByPlaceholderText('Type a command or search proposals...')
+    expect(paletteInput).toBeInTheDocument()
+    await userEvent.type(paletteInput, 'Analytics')
+    expect(screen.getByText('Detailed Win Analytics')).toBeInTheDocument()
+  })
 })

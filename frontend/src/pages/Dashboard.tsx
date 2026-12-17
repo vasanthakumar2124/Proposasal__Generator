@@ -46,18 +46,20 @@ function StatCard({
   description?: string
   variant?: 'default' | 'success' | 'warning' | 'destructive' | 'outline' | 'secondary'
 }) {
-  const valueColor = variant === 'success' ? 'text-green-600'
-    : variant === 'warning' ? 'text-amber-600'
-    : variant === 'destructive' ? 'text-red-600'
+  const valueColor = variant === 'success' ? 'text-emerald-600 dark:text-emerald-400'
+    : variant === 'warning' ? 'text-[#C8792C] dark:text-[#F4D9A0]'
+    : variant === 'destructive' ? 'text-rose-600 dark:text-rose-400'
     : ''
   return (
-    <Card>
+    <Card className="group hover:border-[#C8792C]/40 transition-all">
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-        <Icon className="h-4 w-4 text-muted-foreground" />
+        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#5B4632]/15 text-[#C8792C] dark:bg-[#5B4632]/40 dark:text-[#F4D9A0]">
+          <Icon className="h-4 w-4" />
+        </div>
       </CardHeader>
       <CardContent>
-        <div className={`text-2xl font-bold ${valueColor}`}>{value}</div>
+        <div className={`text-2xl font-bold tracking-tight ${valueColor}`}>{value}</div>
         {description && <p className="text-xs text-muted-foreground mt-1">{description}</p>}
       </CardContent>
     </Card>
@@ -72,7 +74,7 @@ function MiniBarChart({ data, max }: { data: Array<{ date: string; count: number
       {data.map((d) => (
         <div key={d.date} className="flex-1 flex flex-col items-center gap-1" title={`${d.date}: ${d.count}`}>
           <div
-            className="w-full bg-blue-500 rounded-t"
+            className="w-full rounded-t bg-gradient-to-t from-[#5B4632] via-[#C8792C] to-[#F4D9A0]"
             style={{ height: `${Math.max(2, (d.count / barMax) * 100)}%`, minHeight: 2 }}
           />
           <span className="text-[10px] text-muted-foreground leading-none">
@@ -86,14 +88,14 @@ function MiniBarChart({ data, max }: { data: Array<{ date: string; count: number
 
 function UsageBar({ used, limit }: { used: number; limit: number }) {
   const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0
-  const color = pct > 90 ? 'bg-red-500' : pct > 70 ? 'bg-amber-500' : 'bg-green-500'
+  const color = pct > 90 ? 'bg-rose-500' : pct > 70 ? 'bg-[#C8792C]' : 'bg-gradient-to-r from-[#5B4632] via-[#C8792C] to-[#F4D9A0]'
   return (
     <div className="space-y-1">
       <div className="flex justify-between text-sm">
         <span>{used} / {limit === 999999 ? '∞' : limit} proposals</span>
         <span className="text-muted-foreground">{Math.round(pct)}%</span>
       </div>
-      <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+      <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
         <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -288,9 +290,9 @@ export default function Dashboard() {
                   <div key={s.status} className="flex items-center justify-between">
                     <span className="capitalize text-sm">{s.status}</span>
                     <div className="flex items-center gap-3">
-                      <div className="w-32 h-2 bg-gray-100 rounded-full overflow-hidden">
+                      <div className="w-32 h-2 bg-muted rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-blue-600 rounded-full"
+                          className="h-full bg-gradient-to-r from-[#5B4632] to-[#C8792C] rounded-full"
                           style={{ width: `${s.percentage}%` }}
                         />
                       </div>
@@ -315,17 +317,17 @@ export default function Dashboard() {
           <CardContent>
             {isLoading ? <Skeleton className="h-20" /> : (
               <div className="grid grid-cols-3 gap-4 text-center">
-                <div className="p-3 rounded-lg bg-green-50">
-                  <div className="text-2xl font-bold text-green-600">{outcome.won ?? 0}</div>
-                  <div className="text-sm text-green-700">Won</div>
+                <div className="p-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10">
+                  <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{outcome.won ?? 0}</div>
+                  <div className="text-sm text-emerald-700 dark:text-emerald-300">Won</div>
                 </div>
-                <div className="p-3 rounded-lg bg-red-50">
-                  <div className="text-2xl font-bold text-red-600">{outcome.lost ?? 0}</div>
-                  <div className="text-sm text-red-700">Lost</div>
+                <div className="p-3 rounded-xl border border-rose-500/20 bg-rose-500/10">
+                  <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">{outcome.lost ?? 0}</div>
+                  <div className="text-sm text-rose-700 dark:text-rose-300">Lost</div>
                 </div>
-                <div className="p-3 rounded-lg bg-gray-50">
-                  <div className="text-2xl font-bold text-gray-600">{outcome.no_decision ?? 0}</div>
-                  <div className="text-sm text-gray-700">No Decision</div>
+                <div className="p-3 rounded-xl border border-border/70 bg-muted/50">
+                  <div className="text-2xl font-bold text-foreground/80">{outcome.no_decision ?? 0}</div>
+                  <div className="text-sm text-muted-foreground">No Decision</div>
                 </div>
               </div>
             )}
@@ -342,17 +344,17 @@ export default function Dashboard() {
             {isLoading ? <Skeleton className="h-20" /> : (
               <div className="space-y-3">
                 <div className="grid grid-cols-3 gap-4 text-center">
-                  <div className="p-3 rounded-lg bg-green-50">
-                    <div className="text-2xl font-bold text-green-600">{bidNoBid.bid ?? 0}</div>
-                    <div className="text-sm text-green-700">Bid</div>
+                  <div className="p-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10">
+                    <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{bidNoBid.bid ?? 0}</div>
+                    <div className="text-sm text-emerald-700 dark:text-emerald-300">Bid</div>
                   </div>
-                  <div className="p-3 rounded-lg bg-amber-50">
-                    <div className="text-2xl font-bold text-amber-600">{bidNoBid.conditional ?? 0}</div>
-                    <div className="text-sm text-amber-700">Conditional</div>
+                  <div className="p-3 rounded-xl border border-[#C8792C]/25 bg-[#C8792C]/10">
+                    <div className="text-2xl font-bold text-[#C8792C] dark:text-[#F4D9A0]">{bidNoBid.conditional ?? 0}</div>
+                    <div className="text-sm text-[#9A581B] dark:text-[#F4D9A0]/80">Conditional</div>
                   </div>
-                  <div className="p-3 rounded-lg bg-red-50">
-                    <div className="text-2xl font-bold text-red-600">{bidNoBid.no_bid ?? 0}</div>
-                    <div className="text-sm text-red-700">No Bid</div>
+                  <div className="p-3 rounded-xl border border-rose-500/20 bg-rose-500/10">
+                    <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">{bidNoBid.no_bid ?? 0}</div>
+                    <div className="text-sm text-rose-700 dark:text-rose-300">No Bid</div>
                   </div>
                 </div>
                 {bidNoBid.average_score > 0 && (

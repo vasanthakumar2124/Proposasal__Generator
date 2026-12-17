@@ -128,7 +128,7 @@ describe('PublicShareView', () => {
     renderShareView()
 
     expect(
-      await screen.findByText(/Shared via Proposal Generator/),
+      await screen.findByText(/Shared via ProposIQ/),
     ).toBeInTheDocument()
   })
 })

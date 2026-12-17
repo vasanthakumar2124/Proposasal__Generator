@@ -2,7 +2,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "ProposalCraft AI"
+    APP_NAME: str = "ProposIQ"
     DEBUG: bool = False
     API_V1_PREFIX: str = "/api/v1"
 
@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     BILLING_PORTAL_URL: str = "http://localhost:5173/billing"
 
     SENDGRID_API_KEY: str = ""
-    FROM_EMAIL: str = "noreply@proposalcraft.ai"
+    FROM_EMAIL: str = "noreply@proposiq.ai"
 
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
 

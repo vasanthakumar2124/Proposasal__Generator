@@ -6,7 +6,7 @@ import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { register as registerUser, clearError } from '../store/slices/authSlice'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card'
+import { AuthShell } from '../components/auth/AuthShell'
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -35,75 +35,88 @@ export default function Register() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary">
-            <span className="text-xl font-bold text-primary-foreground">PC</span>
+    <AuthShell
+      title="Create your account"
+      description="Start generating winning proposals with Proposiq"
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
+        {error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            {error}
           </div>
-          <CardTitle className="text-2xl">Create your account</CardTitle>
-          <CardDescription>Start generating professional proposals</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {error && (
-              <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-                {error}
-              </div>
-            )}
-            <div className="space-y-2">
-              <label className="text-sm font-medium" htmlFor="name">
-                Your Name
-              </label>
-              <Input id="name" placeholder="John Doe" {...register('name')} />
-              {errors.name && (
-                <p className="text-xs text-destructive">{errors.name.message}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium" htmlFor="company_name">
-                Company Name
-              </label>
-              <Input id="company_name" placeholder="Acme Corp" {...register('company_name')} />
-              {errors.company_name && (
-                <p className="text-xs text-destructive">{errors.company_name.message}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium" htmlFor="email">
-                Email
-              </label>
-              <Input id="email" type="email" placeholder="you@company.com" {...register('email')} />
-              {errors.email && (
-                <p className="text-xs text-destructive">{errors.email.message}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium" htmlFor="password">
-                Password
-              </label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="At least 8 characters"
-                {...register('password')}
-              />
-              {errors.password && (
-                <p className="text-xs text-destructive">{errors.password.message}</p>
-              )}
-            </div>
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Creating account...' : 'Create account'}
-            </Button>
-          </form>
-          <p className="mt-4 text-center text-sm text-muted-foreground">
-            Already have an account?{' '}
-            <Link to="/login" className="text-primary hover:underline">
-              Sign in
-            </Link>
-          </p>
-        </CardContent>
-      </Card>
-    </div>
+        )}
+        <div className="space-y-1">
+          <label className="text-xs font-semibold text-[#3A2B1D]" htmlFor="name">
+            Your Name
+          </label>
+          <Input
+            id="name"
+            placeholder="John Doe"
+            className="h-10 rounded-xl border-[#E5D7C3] bg-white text-[#241A12] placeholder:text-[#9A8978]"
+            {...register('name')}
+          />
+          {errors.name && (
+            <p className="text-xs text-red-600">{errors.name.message}</p>
+          )}
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-semibold text-[#3A2B1D]" htmlFor="company_name">
+            Company Name
+          </label>
+          <Input
+            id="company_name"
+            placeholder="Acme Corp"
+            className="h-10 rounded-xl border-[#E5D7C3] bg-white text-[#241A12] placeholder:text-[#9A8978]"
+            {...register('company_name')}
+          />
+          {errors.company_name && (
+            <p className="text-xs text-red-600">{errors.company_name.message}</p>
+          )}
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-semibold text-[#3A2B1D]" htmlFor="email">
+            Email
+          </label>
+          <Input
+            id="email"
+            type="email"
+            placeholder="name@company.com"
+            className="h-10 rounded-xl border-[#E5D7C3] bg-white text-[#241A12] placeholder:text-[#9A8978]"
+            {...register('email')}
+          />
+          {errors.email && (
+            <p className="text-xs text-red-600">{errors.email.message}</p>
+          )}
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-semibold text-[#3A2B1D]" htmlFor="password">
+            Password
+          </label>
+          <Input
+            id="password"
+            type="password"
+            placeholder="At least 8 characters"
+            className="h-10 rounded-xl border-[#E5D7C3] bg-white text-[#241A12] placeholder:text-[#9A8978]"
+            {...register('password')}
+          />
+          {errors.password && (
+            <p className="text-xs text-red-600">{errors.password.message}</p>
+          )}
+        </div>
+        <Button
+          type="submit"
+          className="h-10 w-full rounded-xl bg-gradient-to-r from-[#D99543] via-[#C8792C] to-[#B8681E] text-sm font-semibold text-white shadow-md shadow-[#C8792C]/25 hover:brightness-105"
+          disabled={loading}
+        >
+          {loading ? 'Creating account...' : 'Create account'}
+        </Button>
+      </form>
+      <p className="mt-5 text-center text-xs text-[#6B5A49]">
+        Already have an account?{' '}
+        <Link to="/login" className="font-semibold text-[#A8601E] hover:underline">
+          Sign in
+        </Link>
+      </p>
+    </AuthShell>
   )
 }

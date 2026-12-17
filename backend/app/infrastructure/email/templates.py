@@ -12,7 +12,7 @@ def _app_base_url() -> str:
 def password_reset_email(token: str, **_: Any) -> tuple[str, str]:
     base_url = _app_base_url()
     reset_url = f"{base_url}/reset-password?token={escape(token)}"
-    subject = "Reset Your Password - ProposalCraft AI"
+    subject = "Reset Your Password - ProposIQ"
     html = (
         "<h2>Reset Your Password</h2>"
         "<p>We received a request to reset your password. Click the link below to proceed:</p>"
@@ -25,7 +25,7 @@ def password_reset_email(token: str, **_: Any) -> tuple[str, str]:
 def email_verification_email(token: str, **_: Any) -> tuple[str, str]:
     base_url = _app_base_url()
     verify_url = f"{base_url}/verify-email?token={escape(token)}"
-    subject = "Verify Your Email - ProposalCraft AI"
+    subject = "Verify Your Email - ProposIQ"
     html = (
         "<h2>Verify Your Email</h2>"
         "<p>Please verify your email address by clicking the link below:</p>"

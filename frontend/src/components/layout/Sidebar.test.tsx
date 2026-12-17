@@ -25,5 +25,8 @@ describe('Sidebar', () => {
       'Settings',
     ])
     expect(screen.getByText('Jane Doe')).toBeInTheDocument()
+    expect(screen.getByAltText('ProposIQ')).toBeInTheDocument()
+    expect(screen.getByText('Propos')).toBeInTheDocument()
+    expect(screen.getByText('IQ')).toBeInTheDocument()
   })
 })
