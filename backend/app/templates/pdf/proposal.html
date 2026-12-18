@@ -210,11 +210,22 @@
 {% if key == "technology_stack" and technology_stack %}
 <div id="sec-technology_stack" class="section">
   <h2>Technology Stack</h2>
+  {% set stack_alignment = technology_stack.get("alignment") if technology_stack is mapping else None %}
   <table>
-    <thead><tr><th>Layer</th><th>Technologies</th></tr></thead>
+    <thead>
+      <tr>
+        <th>Layer</th>
+        <th>Technologies</th>
+        {% if stack_alignment %}<th>RFP Alignment</th>{% endif %}
+      </tr>
+    </thead>
     <tbody>
-    {% for layer, techs in technology_stack.items() if techs and layer != "rationale" %}
-    <tr><td>{{ layer|replace("_", " ")|title }}</td><td>{{ techs|join(", ") }}</td></tr>
+    {% for layer, techs in technology_stack.items() if techs and layer not in ("rationale", "alignment") %}
+    <tr>
+      <td>{{ layer|replace("_", " ")|title }}</td>
+      <td>{{ techs|join(", ") }}</td>
+      {% if stack_alignment %}<td>{{ stack_alignment.get(layer, "") }}</td>{% endif %}
+    </tr>
     {% endfor %}
     </tbody>
   </table>

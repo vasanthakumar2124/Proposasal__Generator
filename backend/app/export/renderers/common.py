@@ -238,9 +238,10 @@ def _blocks_module_breakdown(data) -> list[tuple]:
 def _blocks_technology_stack(data) -> list[tuple]:
     blocks = []
     if isinstance(data, dict):
+        alignment = data.get("alignment") if isinstance(data.get("alignment"), dict) else {}
         rows = []
         for layer, techs in data.items():
-            if layer == "rationale" or not techs:
+            if layer in ("rationale", "alignment") or not techs:
                 continue
             names = []
             for t in techs:
@@ -248,9 +249,13 @@ def _blocks_technology_stack(data) -> list[tuple]:
                     names.append(t.get("name", str(t)))
                 else:
                     names.append(str(t))
-            rows.append([layer.replace("_", " ").title(), ", ".join(names)])
+            row = [layer.replace("_", " ").title(), ", ".join(names)]
+            if alignment:
+                row.append(str(alignment.get(layer) or ""))
+            rows.append(row)
         if rows:
-            blocks.append(("table", ["Layer", "Technologies"], rows))
+            headers = ["Layer", "Technologies", "RFP Alignment"] if alignment else ["Layer", "Technologies"]
+            blocks.append(("table", headers, rows))
         if data.get("rationale"):
             blocks.append(("p", str(data["rationale"])))
     return blocks

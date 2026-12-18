@@ -25,7 +25,9 @@ TIMELINE_COLORS = [
 
 ARCH_LAYER_MAP = [
     ("frontend", "Client & Presentation Layer"),
+    ("mobile", "Field & Mobile Apps"),
     ("backend", "API & Application Layer"),
+    ("integrations", "External APIs & Feeds"),
     ("ai_ml", "Intelligence & Analytics Layer"),
     ("database", "Data & Persistence Layer"),
     ("cloud", "Cloud & Deployment Layer"),
