@@ -116,7 +116,7 @@ def estimate_cost(
 ) -> tuple[CostEstimate, CommercialInputsSummary]:
     """Compute the internal cost estimate. ``config`` is not used for cost but
     kept in the signature for future org cost-config extensions; cost math is
-    always the PricingEngine's deterministic USD totals."""
+    always the PricingEngine's deterministic currency totals."""
     del config
     complexity, complexity_source = resolve_complexity(user_input, intelligence)
     modules, cost_basis = resolve_modules(user_input, intelligence, complexity)
@@ -136,6 +136,7 @@ def estimate_cost(
     total_cost = int(base) + int(contingency_cost)
 
     cost = CostEstimate(
+        currency=str(pricing.get("currency") or "INR"),
         one_time_cost=one_time_cost,
         monthly_cost=monthly_cost,
         extra_costs=user_input.extra_costs,

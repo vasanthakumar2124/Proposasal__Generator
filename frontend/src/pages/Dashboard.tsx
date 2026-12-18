@@ -3,13 +3,14 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAppSelector } from '../store/hooks'
 import { analyticsApi, type AnalyticsOverview } from '../api/analytics'
+import { formatCompactINR } from '../lib/currency'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
 import {
   FileText, Users, TrendingUp, FolderOpen, Plus, Sparkles,
-  Trophy, Target, DollarSign, Activity, BarChart3, Zap, Clock, AlertCircle,
+  Trophy, Target, IndianRupee, Activity, BarChart3, Zap, Clock, AlertCircle,
 } from 'lucide-react'
 
 const AnalyticsPage = lazy(() => import('./Analytics'))
@@ -247,9 +248,9 @@ export default function Dashboard() {
           />
           <StatCard
             label="Proposal Value"
-            value={stats.total_value != null ? `$${(stats.total_value / 1000).toFixed(0)}k` : 'N/A'}
-            icon={DollarSign}
-            description={stats.average_value != null ? `Avg $${(stats.average_value / 1000).toFixed(0)}k` : 'No budget data'}
+            value={stats.total_value != null ? formatCompactINR(stats.total_value) : 'N/A'}
+            icon={IndianRupee}
+            description={stats.average_value != null ? `Avg ${formatCompactINR(stats.average_value)}` : 'No budget data'}
           />
           <StatCard
             label="Active Proposals"

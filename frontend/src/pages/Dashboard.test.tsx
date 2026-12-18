@@ -160,7 +160,7 @@ describe('Dashboard', () => {
     vi.mocked(proposalsApi.list).mockResolvedValue({ data: { items: [], total: 0 } } as never)
     renderDashboard()
     await waitFor(() => {
-      expect(screen.getByText('$500k')).toBeInTheDocument()
+      expect(screen.getByText('₹5L')).toBeInTheDocument()
     })
   })
 

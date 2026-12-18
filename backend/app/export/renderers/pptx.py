@@ -28,7 +28,7 @@ class PPTXRenderer(BaseRenderer):
         self._add_cover_slide(prs, meta)
 
         for key, title, data in iter_renderable_sections(proposal):
-            self._add_section_slide(prs, title, build_section_blocks(key, data, currency=meta.get("currency", "USD")))
+            self._add_section_slide(prs, title, build_section_blocks(key, data, currency=meta.get("currency", "INR")))
 
         path = Path(output_path).with_suffix(".pptx")
         prs.save(str(path))

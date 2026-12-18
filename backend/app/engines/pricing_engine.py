@@ -4,6 +4,26 @@ from app.config.constants import format_currency, resolve_currency
 from app.config.settings import settings
 from app.engines.base_engine import BaseEngine
 
+INR_HOURLY_RATES = {
+    "project_manager": 2200,
+    "solution_architect": 2600,
+    "frontend_dev": 1500,
+    "backend_dev": 1800,
+    "uiux_designer": 1400,
+    "qa_engineer": 1200,
+    "devops_engineer": 2000,
+    "ai_engineer": 2800,
+    "data_engineer": 2200,
+    "security_engineer": 2600,
+}
+
+INR_TIER_PRICING = {
+    "basic": {"one_time": 150000, "monthly": 15000, "support_hours": 10},
+    "standard": {"one_time": 450000, "monthly": 35000, "support_hours": 30},
+    "premium": {"one_time": 1200000, "monthly": 75000, "support_hours": 60},
+    "enterprise": {"one_time": 2500000, "monthly": 150000, "support_hours": 120},
+}
+
 HOURLY_RATES = {
     "project_manager": 85,
     "solution_architect": 95,
@@ -54,7 +74,11 @@ class PricingEngine(BaseEngine):
         complexity = industry_data.get("complexity", "medium")
         core_features = context.get("core_features") or []
 
-        base_cost, breakdown = self._calculate_effort_cost(modules, complexity)
+        currency = resolve_currency(context.get("currency") or settings.DEFAULT_CURRENCY)
+        active_rates = INR_HOURLY_RATES if currency == "INR" else HOURLY_RATES
+        tier_table = INR_TIER_PRICING if currency == "INR" else TIER_PRICING
+
+        base_cost, breakdown = self._calculate_effort_cost(modules, complexity, rates=active_rates)
         tier = self._determine_tier(
             features,
             complexity,
@@ -62,8 +86,7 @@ class PricingEngine(BaseEngine):
             core_features=core_features,
             industry_data=industry_data,
         )
-        tier_pricing = TIER_PRICING[tier]
-        currency = resolve_currency(context.get("currency") or settings.DEFAULT_CURRENCY)
+        tier_pricing = tier_table[tier]
 
         one_time = tier_pricing["one_time"] + base_cost
         monthly = tier_pricing["monthly"] + round(base_cost * 0.015)
@@ -78,7 +101,7 @@ class PricingEngine(BaseEngine):
             "five_year_tco": one_time + monthly * 60,
             "total_effort_hours": sum(b["hours"] for b in breakdown.values()),
             "effort_breakdown": breakdown,
-            "hourly_rates": HOURLY_RATES,
+            "hourly_rates": active_rates,
             "support_hours_included": tier_pricing["support_hours"],
             "payment_options": [
                 {"type": "Full Payment", "description": "100% upfront", "amount": one_time, "savings": 0},
@@ -87,7 +110,10 @@ class PricingEngine(BaseEngine):
             ],
         }
 
-    def _calculate_effort_cost(self, modules: list, complexity: str = "medium") -> tuple[int, dict]:
+    def _calculate_effort_cost(
+        self, modules: list, complexity: str = "medium", rates: dict | None = None
+    ) -> tuple[int, dict]:
+        active_rates = rates or INR_HOURLY_RATES
         total_hours = 0
         total_cost = 0
         breakdown = {}
@@ -98,7 +124,7 @@ class PricingEngine(BaseEngine):
             type_key = self._classify_module(name)
             effort = MODULE_EFFORT_MAPPING[type_key]
             hours = round(effort["hours_per_module"] * multiplier)
-            role_costs = [HOURLY_RATES.get(r, 60) for r in effort["roles"]]
+            role_costs = [active_rates.get(r, 1500) for r in effort["roles"]]
             avg_rate = sum(role_costs) / len(role_costs)
             cost = round(hours * avg_rate)
 

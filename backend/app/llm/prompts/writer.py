@@ -87,6 +87,8 @@ Business Analysis:
 Rules:
 - Output ONLY the batch sections listed above. No extra top-level keys.
 - Use ONLY numbers, currencies, team sizes, timelines, and technologies from the Business Analysis.
+- Default to Indian Rupees (₹ / INR) with Indian numbering (Lakhs/Crores or ₹XX,XX,XXX) matching the
+  Business Analysis currency; never output US Dollar ($) figures when Business Analysis uses INR.
 - Never use placeholders like "TBD", "Not Specified", or "N/A".
 - Ground every paragraph and bullet in a named module, RFP requirement, integration, or metric.
 - Avoid repetitive phrasing across sections; keep each bullet sharp, informative, and scannable.

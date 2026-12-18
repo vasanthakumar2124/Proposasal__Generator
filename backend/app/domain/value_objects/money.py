@@ -6,7 +6,7 @@ from app.domain.exceptions import ValidationError
 @dataclass(frozen=True)
 class Money:
     amount: Decimal
-    currency: str = "USD"
+    currency: str = "INR"
 
     def __post_init__(self) -> None:
         if self.amount < 0:
@@ -26,5 +26,5 @@ class Money:
         return f"{self.currency} {self.amount:,.2f}"
 
     @classmethod
-    def zero(cls, currency: str = "USD") -> "Money":
+    def zero(cls, currency: str = "INR") -> "Money":
         return cls(amount=Decimal("0.00"), currency=currency)

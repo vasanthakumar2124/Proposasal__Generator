@@ -23,7 +23,7 @@ class Project(BaseModel):
     proposal_ids: list[str] = Field(default_factory=list)
     goal: str = ""
     budget: Optional[float] = None
-    currency: str = "USD"
+    currency: str = "INR"
     timeline: Optional[str] = None
     key_features: list[str] = Field(default_factory=list)
     notes: str = ""
