@@ -194,19 +194,31 @@ def _merge_engine_sections(final: dict, business_context: dict) -> None:
         if core or advanced:
             final["module_breakdown"] = {
                 "standard_modules": [
-                    {"module_name": m.get("name", ""), "description": m.get("description", "")}
+                    {
+                        "module_name": m.get("name", ""),
+                        "description": m.get("description", ""),
+                        **({"workflow_steps": m["workflow_steps"]} if m.get("workflow_steps") else {}),
+                    }
                     for m in core
                     if isinstance(m, dict)
                 ],
                 "custom_modules": [
-                    {"module_name": m.get("name", ""), "description": m.get("description", "")}
+                    {
+                        "module_name": m.get("name", ""),
+                        "description": m.get("description", ""),
+                        **({"workflow_steps": m["workflow_steps"]} if m.get("workflow_steps") else {}),
+                    }
                     for m in advanced
                     if isinstance(m, dict)
                 ],
             }
         else:
             final["module_breakdown"] = [
-                {"module_name": m.get("name", ""), "description": m.get("description", "")}
+                {
+                    "module_name": m.get("name", ""),
+                    "description": m.get("description", ""),
+                    **({"workflow_steps": m["workflow_steps"]} if m.get("workflow_steps") else {}),
+                }
                 for m in modules
                 if isinstance(m, dict)
             ]
@@ -425,6 +437,7 @@ def business_engines_node(state: ProposalState) -> ProposalState:
         "budget_range": reqs.get("budget_range", "mid"),
         "timeline_constraint": reqs.get("timeline_constraint", "normal"),
         "deadlines": reqs.get("deadlines") or [],
+        "hourly_rates": (state.get("company_profile") or {}).get("hourly_rates") or {},
         "currency": detect_currency(
             reqs.get("description", ""),
             explicit=reqs.get("currency") or (state.get("company_profile") or {}).get("currency"),

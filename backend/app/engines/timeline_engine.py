@@ -246,3 +246,6 @@ class TimelineEngine(BaseEngine):
             phase["scope"] = f"{phase_name}: {', '.join(activities[:3])}" if activities else phase_name
             phase["modules_used"] = assigned
             phase["output"] = ", ".join(deliverables[:3]) if deliverables else f"{phase_name} sign-off"
+            phase["exit_criterion"] = (
+                f"Sign-off on {', '.join(deliverables[:2])}" if deliverables else f"{phase_name} acceptance"
+            )

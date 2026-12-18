@@ -141,6 +141,9 @@ def _blocks_about_company(data: dict) -> list[tuple]:
 
 def _blocks_executive_summary(data: dict) -> list[tuple]:
     blocks = []
+    if data.get("kpi_highlights"):
+        blocks.append(("h3", "Key Highlights"))
+        blocks.append(("bullets", [str(k).replace("|", "—") for k in data["kpi_highlights"]]))
     for k, label in [
         ("business_overview", "Overview"),
         ("problem_statement", "Problem Statement"),
@@ -184,11 +187,20 @@ def _blocks_security(data: dict) -> list[tuple]:
 
 def _blocks_terms(data: dict) -> list[tuple]:
     blocks = []
-    for k, label in [("assumptions", "Assumptions"), ("exclusions", "Cost Exclusions")]:
+    for k, label in [
+        ("assumptions", "Assumptions"),
+        ("exclusions", "Cost Exclusions"),
+        ("amc_inclusions", "AMC Inclusions"),
+        ("amc_exclusions", "AMC Exclusions"),
+    ]:
         if data.get(k):
             blocks.append(("h3", label))
             blocks.append(("bullets", [str(x) for x in data[k]]))
-    for k, label in [("confidentiality", "Confidentiality"), ("warranty", "Warranty")]:
+    for k, label in [
+        ("confidentiality", "Confidentiality"),
+        ("warranty", "Warranty"),
+        ("declaration", "Bidder Declaration"),
+    ]:
         if data.get(k):
             blocks.append(("h3", label))
             blocks.append(("p", str(data[k])))
@@ -210,6 +222,16 @@ def _blocks_methodology(data: dict) -> list[tuple]:
     return blocks
 
 
+def _module_row_desc(m: dict) -> str:
+    desc = str(m.get("description") or "")
+    steps = m.get("workflow_steps")
+    if isinstance(steps, list) and steps:
+        flow = " -> ".join(str(s).strip() for s in steps if str(s).strip())
+        if flow:
+            return f"{desc}\nWorkflow: {flow}" if desc else f"Workflow: {flow}"
+    return desc
+
+
 def _blocks_module_breakdown(data) -> list[tuple]:
     blocks = []
     if isinstance(data, dict) and ("standard_modules" in data or "custom_modules" in data):
@@ -220,7 +242,7 @@ def _blocks_module_breakdown(data) -> list[tuple]:
                 rows = []
                 for m in items:
                     if isinstance(m, dict):
-                        rows.append([str(m.get("name") or m.get("module_name") or ""), str(m.get("description") or "")])
+                        rows.append([str(m.get("name") or m.get("module_name") or ""), _module_row_desc(m)])
                     else:
                         rows.append([str(m), ""])
                 blocks.append(("table", ["Module", "Description"], rows))
@@ -228,7 +250,7 @@ def _blocks_module_breakdown(data) -> list[tuple]:
         rows = []
         for m in data:
             if isinstance(m, dict):
-                rows.append([str(m.get("name") or m.get("module_name") or ""), str(m.get("description") or "")])
+                rows.append([str(m.get("name") or m.get("module_name") or ""), _module_row_desc(m)])
             else:
                 rows.append([str(m), ""])
         blocks.append(("table", ["Module", "Description"], rows))
@@ -266,30 +288,39 @@ def _blocks_timeline(data: dict) -> list[tuple]:
     phases = data.get("phases") or []
     if phases:
         week_detail = isinstance(phases[0], dict) and "output" in phases[0]
+        has_exit = isinstance(phases[0], dict) and bool(phases[0].get("exit_criterion"))
         if week_detail:
             rows = []
             for p in phases:
                 if not isinstance(p, dict):
                     continue
-                rows.append([
+                row = [
                     str(p.get("week_range") or (f"{p.get('duration_weeks', '')} weeks" if p.get("duration_weeks") else "")),
                     str(p.get("scope") or ""),
                     ", ".join(p.get("modules_used") or []) if isinstance(p.get("modules_used"), list) else "",
                     str(p.get("output") or ""),
-                ])
-            blocks.append(("table", ["Week", "Scope", "Modules Used", "Output"], rows))
+                ]
+                if has_exit:
+                    row.append(str(p.get("exit_criterion") or ""))
+                rows.append(row)
+            headers = ["Week", "Scope", "Modules Used", "Output"] + (["Exit Criterion"] if has_exit else [])
+            blocks.append(("table", headers, rows))
         else:
             rows = []
             for p in phases:
                 if not isinstance(p, dict):
-                    rows.append([str(p), "", ""])
+                    rows.append([str(p), "", ""] + ([""] if has_exit else []))
                     continue
-                rows.append([
+                row = [
                     str(p.get("name") or ""),
                     f"{p.get('duration_weeks', '')} weeks" if p.get("duration_weeks") else "",
                     ", ".join(str(a) for a in p.get("activities") or []),
-                ])
-            blocks.append(("table", ["Phase", "Duration", "Activities"], rows))
+                ]
+                if has_exit:
+                    row.append(str(p.get("exit_criterion") or ""))
+                rows.append(row)
+            headers = ["Phase", "Duration", "Activities"] + (["Exit Criterion"] if has_exit else [])
+            blocks.append(("table", headers, rows))
     if data.get("milestones"):
         blocks.append(("h3", "Milestones"))
         blocks.append(("bullets", [str(m.get("event", m)) if isinstance(m, dict) else str(m) for m in data["milestones"]]))
@@ -471,7 +502,7 @@ def _blocks_sla(data: dict) -> list[tuple]:
         for t in tiers:
             if isinstance(t, dict):
                 rows.append([
-                    str(t.get("priority") or ""),
+                    str(t.get("severity") or t.get("priority") or ""),
                     str(t.get("description") or ""),
                     str(t.get("response_time") or ""),
                     str(t.get("resolution_time") or ""),
@@ -479,6 +510,15 @@ def _blocks_sla(data: dict) -> list[tuple]:
             else:
                 rows.append([str(t), "", "", ""])
         blocks.append(("table", ["Priority", "Description", "Response Time", "Resolution Time"], rows))
+    if data.get("preemptive_controls"):
+        blocks.append(("h3", "Pre-Emptive SLA Controls"))
+        blocks.append(("bullets", [str(c) for c in data["preemptive_controls"]]))
+    if data.get("amc_covered"):
+        blocks.append(("h3", "AMC Coverage — Included"))
+        blocks.append(("bullets", [str(c) for c in data["amc_covered"]]))
+    if data.get("amc_excluded"):
+        blocks.append(("h3", "AMC Coverage — Excluded"))
+        blocks.append(("bullets", [str(c) for c in data["amc_excluded"]]))
     credits = data.get("service_credits") or {}
     if isinstance(credits, dict) and credits:
         blocks.append(("h3", "Service Credits"))

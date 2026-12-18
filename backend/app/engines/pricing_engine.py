@@ -75,7 +75,18 @@ class PricingEngine(BaseEngine):
         core_features = context.get("core_features") or []
 
         currency = resolve_currency(context.get("currency") or settings.DEFAULT_CURRENCY)
-        active_rates = INR_HOURLY_RATES if currency == "INR" else HOURLY_RATES
+        base_rates = dict(INR_HOURLY_RATES if currency == "INR" else HOURLY_RATES)
+        custom_rates = context.get("hourly_rates")
+        if isinstance(custom_rates, dict):
+            for role, rate in custom_rates.items():
+                key = str(role).strip().lower().replace(" ", "_")
+                try:
+                    val = float(rate)
+                except (TypeError, ValueError):
+                    continue
+                if val > 0:
+                    base_rates[key] = int(round(val))
+        active_rates = base_rates
         tier_table = INR_TIER_PRICING if currency == "INR" else TIER_PRICING
 
         base_cost, breakdown = self._calculate_effort_cost(modules, complexity, rates=active_rates)

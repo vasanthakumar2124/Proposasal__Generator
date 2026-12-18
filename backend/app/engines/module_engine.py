@@ -235,5 +235,11 @@ class ModuleEngine(BaseEngine):
             if key in seen:
                 continue
             seen.add(key)
-            valid.append({"name": name, "description": description})
+            entry = {"name": name, "description": description}
+            raw_steps = item.get("workflow_steps")
+            if isinstance(raw_steps, list):
+                steps = [str(s).strip() for s in raw_steps if isinstance(s, str) and len(s.strip()) >= 5][:4]
+                if steps:
+                    entry["workflow_steps"] = steps
+            valid.append(entry)
         return valid
