@@ -300,12 +300,18 @@ class LLMClient:
         last_error = None
         for attempt in range(1, 3):
             try:
-                response = client.chat.completions.create(
-                    model=model,
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
+                kwargs = {
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                }
+                low_model = model.lower()
+                if "nemotron" in low_model or "qwen" in low_model:
+                    # Disable extended chain-of-thought on NIM reasoning models so
+                    # max_tokens goes to the JSON output instead of hidden <think> tokens.
+                    kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
+                response = client.chat.completions.create(**kwargs)
                 content = response.choices[0].message.content
                 if content is None:
                     # Reasoning-class NIM models can exhaust small token budgets on

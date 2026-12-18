@@ -157,9 +157,15 @@ class WriterAgent(BaseAgent):
         if len(work_items) <= 1:
             results = [_execute_item(sk, cp) for sk, cp in work_items]
         else:
-            with ThreadPoolExecutor(max_workers=min(3, len(work_items))) as pool:
+            with ThreadPoolExecutor(max_workers=min(2, len(work_items))) as pool:
                 futures = [pool.submit(_execute_item, sk, cp) for sk, cp in work_items]
-                results = [fut.result() for fut in futures]
+                results = []
+                for sk, fut in zip([item[0] for item in work_items], futures):
+                    try:
+                        results.append(fut.result())
+                    except Exception as exc:
+                        logger.error("Writer sub-batch %s raised error: %s", sk, exc)
+                        results.append({"_parse_error": str(exc)})
 
         errors = []
         for (sub_keys, _), result in zip(work_items, results):

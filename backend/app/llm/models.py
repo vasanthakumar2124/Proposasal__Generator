@@ -47,11 +47,11 @@ RFP_PROVIDER_CHAIN: list[tuple[str, str]] = [
     ("gemini", "default"),
 ]
 
-# Fast 120B/35B providers run first (2-14s per call); Gemini sits at the end as
-# a last-resort fallback so a slow/503 preview model never stalls generation.
+# Fast 120B/35B providers run first (2-5s per call, no 8K TPM throttling on
+# NVIDIA Nemotron 120B with thinking disabled); Gemini is last-resort fallback.
 WRITER_PROVIDER_CHAIN: list[tuple[str, str]] = [
-    ("groq", "default"),
     ("nvidia", "default"),
+    ("groq", "default"),
     ("nvidia", "fast"),
     ("groq", "fast"),
     ("gemini", "default"),

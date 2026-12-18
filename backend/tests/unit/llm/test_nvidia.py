@@ -97,3 +97,39 @@ class TestNvidiaIntegration:
         assert WRITER_PROVIDER_CHAIN.index(("nvidia", "default")) < WRITER_PROVIDER_CHAIN.index(("gemini", "default"))
         assert RFP_PROVIDER_CHAIN[0][0] in ("groq", "nvidia")
         assert ("gemini", "default") in WRITER_PROVIDER_CHAIN
+
+    def test_nvidia_disables_thinking_for_nemotron_and_qwen(self, monkeypatch):
+        from app.llm import client as client_mod
+        import openai as openai_mod
+
+        captured = []
+
+        class FakeChoice:
+            finish_reason = "stop"
+            class FakeMessage:
+                content = '{"ok": true}'
+            message = FakeMessage()
+
+        class FakeResponse:
+            choices = [FakeChoice()]
+            usage = None
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                captured.append(kwargs)
+                return FakeResponse()
+
+        class FakeChat:
+            completions = FakeCompletions()
+
+        class FakeOpenAI:
+            def __init__(self, api_key=None, base_url=None, timeout=None, max_retries=None):
+                pass
+            chat = FakeChat()
+
+        monkeypatch.setattr(openai_mod, "OpenAI", FakeOpenAI)
+        c = client_mod.LLMClient()
+        c._call_nvidia("nvidia/nemotron-3.5-super-vl-120b-a12b", "prompt", 1024, 0.3)
+        c._call_nvidia("qwen/qwen4-35b-a3b", "prompt", 1024, 0.3)
+        assert captured[0]["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
+        assert captured[1]["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
