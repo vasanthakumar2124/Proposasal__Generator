@@ -10,7 +10,8 @@ import { Toast } from '../components/ui/Toast'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
-import { ArrowLeft, FileText, Download, FileDown, AlertTriangle, PenSquare, Loader2, Columns2, BookOpenCheck } from 'lucide-react'
+import { ArrowLeft, FileText, Download, FileDown, AlertTriangle, PenSquare, Loader2, Columns2, BookOpenCheck, Eye } from 'lucide-react'
+import { ProposalPreview } from '../components/proposal-editor/ProposalPreview'
 import VersionHistory from '../components/proposal/VersionHistory'
 import StatusControl from '../components/proposal/StatusControl'
 import OutcomeControl from '../components/proposal/OutcomeControl'
@@ -79,18 +80,23 @@ export default function ProposalDetail() {
   const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const isSplitEdit = searchParams.get('mode') === 'edit'
+  const sectionParam = searchParams.get('section') || undefined
   const { data, isLoading, error } = useProposal(id!)
   const { exportProposal, exporting, exportError, setExportError } = useExportProposal()
   const { toasts, addToast, removeToast } = useToast()
   const [retrying, setRetrying] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
 
-  const switchMode = (mode: 'view' | 'edit') => {
+  const switchMode = (mode: 'view' | 'edit', sectionKey?: string) => {
     const next = new URLSearchParams(searchParams)
     if (mode === 'view') {
       next.delete('mode')
+      next.delete('section')
       queryClient.invalidateQueries({ queryKey: ['proposal', id] })
     } else {
       next.set('mode', 'edit')
+      if (sectionKey) next.set('section', sectionKey)
+      else next.delete('section')
     }
     setSearchParams(next, { replace: true })
   }
@@ -214,6 +220,7 @@ export default function ProposalDetail() {
             <ProposalEditor
               proposalId={id}
               defaultSplitPane
+              initialSectionKey={sectionParam}
               onExportPdf={() => handleExport('pdf')}
               exportingPdf={exporting === 'pdf'}
             />
@@ -255,6 +262,9 @@ export default function ProposalDetail() {
       <div className="flex flex-wrap gap-2">
         <StatusControl proposalId={id!} status={proposal.status} />
         <OutcomeControl proposalId={id!} outcome={proposal.outcome || 'pending'} />
+        <Button variant="outline" size="sm" onClick={() => setPreviewOpen(true)}>
+          <Eye className="h-4 w-4 mr-1" /> A4 Preview
+        </Button>
         <Button variant="default" size="sm" onClick={() => switchMode('edit')}>
           <Columns2 className="h-4 w-4 mr-1" /> Split-Pane Editor
         </Button>
@@ -311,9 +321,19 @@ export default function ProposalDetail() {
         ) : (
           displaySections.map(([key, value]) => (
             <div key={key} className="bg-white rounded-lg border p-6">
-              <h2 className="text-xl font-bold text-blue-700 border-b pb-2 mb-4 capitalize">
-                {key.replace(/_/g, ' ')}
-              </h2>
+              <div className="flex items-center justify-between border-b pb-2 mb-4">
+                <h2 className="text-xl font-bold text-blue-700 capitalize">
+                  {key.replace(/_/g, ' ')}
+                </h2>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => switchMode('edit', key)}
+                  aria-label={`Edit ${key.replace(/_/g, ' ')}`}
+                >
+                  <PenSquare className="h-3.5 w-3.5 mr-1" /> Edit
+                </Button>
+              </div>
               <SectionRenderer data={value} />
             </div>
           ))
@@ -323,6 +343,19 @@ export default function ProposalDetail() {
       <VersionHistory proposalId={id!} />
       <CommentsPanel proposalId={id!} />
       <SharePanel proposalId={id!} />
+
+      <ProposalPreview
+        proposalId={id!}
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        onEdit={() => {
+          setPreviewOpen(false)
+          switchMode('edit')
+        }}
+        onExportPdf={() => handleExport('pdf')}
+        onExportDocx={() => handleExport('docx')}
+        exporting={exporting}
+      />
     </div>
   )
 }

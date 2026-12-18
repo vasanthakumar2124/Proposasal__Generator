@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import ProposalDetail from './ProposalDetail'
 import { store } from '../store'
 import { proposalsApi } from '../api/proposals'
+import { proposalDocumentApi } from '../api/proposalDocument'
 
 vi.mock('../api/proposals', () => ({
   proposalsApi: {
@@ -15,9 +16,35 @@ vi.mock('../api/proposals', () => ({
   },
 }))
 
+vi.mock('../api/proposalDocument', () => ({
+  proposalDocumentApi: {
+    getPreview: vi.fn().mockResolvedValue({ data: '<html><body><h1>Preview Doc</h1></body></html>' }),
+    getDocument: vi.fn().mockResolvedValue({
+      data: {
+        _id: 'prop-draft-1',
+        title: 'Food Website',
+        version: 1,
+        sections_typed: [
+          {
+            key: 'executive_summary',
+            title: 'Executive Summary',
+            section_type: 'rich_text',
+            content: { business_overview: 'Ready' },
+            visible: true,
+            order: 0,
+          },
+        ],
+        document: {},
+      },
+    }),
+  },
+}))
+
+const mockExportProposal = vi.fn()
+
 vi.mock('../hooks/useExportProposal', () => ({
   useExportProposal: () => ({
-    exportProposal: vi.fn(),
+    exportProposal: mockExportProposal,
     exporting: null,
     exportError: null,
     setExportError: vi.fn(),
@@ -72,6 +99,7 @@ function renderPage(proposalId = 'prop-error-1') {
 beforeEach(() => {
   vi.mocked(proposalsApi.get).mockReset()
   vi.mocked(proposalsApi.generate).mockReset()
+  mockExportProposal.mockReset()
   vi.mocked(proposalsApi.get).mockResolvedValue(ERROR_PROPOSAL as never)
 })
 
@@ -153,6 +181,48 @@ describe('ProposalDetail retry', () => {
     const splitBtn = await screen.findByRole('button', { name: /split-pane editor/i })
     await userEvent.setup().click(splitBtn)
 
+    expect(await screen.findByRole('button', { name: /reader & collaboration/i })).toBeInTheDocument()
+  })
+
+  it('opens A4 Preview with Edit Proposal and PDF/DOCX download before exporting', async () => {
+    const user = userEvent.setup()
+    vi.mocked(proposalsApi.get).mockResolvedValue({
+      data: {
+        ...ERROR_PROPOSAL.data,
+        _id: 'prop-draft-1',
+        status: 'draft',
+        error: null,
+        sections: { executive_summary: { business_overview: 'Ready' } },
+      },
+    } as never)
+
+    renderPage('prop-draft-1')
+    await user.click(await screen.findByRole('button', { name: /a4 preview/i }))
+
+    expect(await screen.findByText('Proposal Preview')).toBeInTheDocument()
+    expect(proposalDocumentApi.getPreview).toHaveBeenCalledWith('prop-draft-1')
+
+    await user.click(screen.getByRole('button', { name: /download pdf/i }))
+    expect(mockExportProposal).toHaveBeenCalledWith('prop-draft-1', 'pdf', 'Food Website')
+
+    await user.click(screen.getByRole('button', { name: /edit proposal/i }))
+    expect(await screen.findByRole('button', { name: /reader & collaboration/i })).toBeInTheDocument()
+  })
+
+  it('opens section-focused Split-Pane Editor from section card Edit button', async () => {
+    const user = userEvent.setup()
+    vi.mocked(proposalsApi.get).mockResolvedValue({
+      data: {
+        ...ERROR_PROPOSAL.data,
+        _id: 'prop-draft-1',
+        status: 'draft',
+        error: null,
+        sections: { executive_summary: { business_overview: 'Ready' } },
+      },
+    } as never)
+
+    renderPage('prop-draft-1')
+    await user.click(await screen.findByRole('button', { name: /edit executive summary/i }))
     expect(await screen.findByRole('button', { name: /reader & collaboration/i })).toBeInTheDocument()
   })
 })
