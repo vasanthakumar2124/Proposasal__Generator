@@ -88,9 +88,9 @@ DEFAULT_KNOWLEDGE = {
         {"content": "Microservices architecture suits complex domains with multiple bounded contexts. Start monolith, extract services as needed based on coupling and scaling requirements.", "metadata": {"category": "architecture"}},
     ],
     "pricing_data": [
-        {"content": "Enterprise SaaS projects typically range from $150k-$500k for MVP. Mid-market solutions $50k-$150k. Small business solutions $15k-$50k.", "metadata": {"category": "benchmarks"}},
-        {"content": "Hourly rates: Senior architect $150-200/hr, Full-stack developer $100-150/hr, Frontend specialist $80-120/hr, QA engineer $60-90/hr, Project manager $80-120/hr.", "metadata": {"category": "rates"}},
-        {"content": "Fixed-price projects typically include a 20-30% contingency buffer. Maintenance contracts range from 15-20% of development cost annually.", "metadata": {"category": "pricing_models"}},
+        {"content": "Enterprise Indian SaaS and government platforms typically range from ₹50 Lakhs–₹2.5 Cr+. Mid-market solutions range ₹15 Lakhs–₹50 Lakhs, and pilot deployments ₹5 Lakhs–₹15 Lakhs.", "metadata": {"category": "benchmarks"}},
+        {"content": "Standard Indian delivery hourly rates: Senior Solution Architect ₹2,600/hr, AI/ML Engineer ₹2,800/hr, Backend Engineer ₹1,800/hr, Frontend Specialist ₹1,500/hr, QA Engineer ₹1,200/hr, Project Manager ₹2,200/hr.", "metadata": {"category": "rates"}},
+        {"content": "Fixed-price projects typically include a 15-20% contingency buffer. Annual Maintenance Contracts (AMC) range from 15-20% of implementation cost per annum.", "metadata": {"category": "pricing_models"}},
     ],
     "automation_patterns": [
         {"content": "Document workflow automation: OCR ingestion, AI classification, approval routing, and archival. Reduces processing time by 60-80%.", "metadata": {"pattern": "document_processing"}},

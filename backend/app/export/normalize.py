@@ -160,17 +160,16 @@ def normalize_proposal(proposal: dict) -> dict:
       - Flat: { executive_summary: {...}, pricing: {...}, metadata: {...} }
       - Nested: { sections: { executive_summary: {...}, ... }, metadata: {...} }
     """
-    currency = resolve_currency(
-        (proposal.get("pricing") or {}).get("currency")
-        if isinstance(proposal.get("pricing"), dict)
-        else None
+    pricing_block = proposal.get("pricing")
+    explicit_pricing_currency = (
+        pricing_block.get("currency") if isinstance(pricing_block, dict) else None
     )
-    if currency == "USD":
-        currency = resolve_currency(
-            proposal.get("currency")
-            or (proposal.get("metadata") or {}).get("currency")
-            or settings.DEFAULT_CURRENCY
-        )
+    currency = resolve_currency(
+        explicit_pricing_currency
+        or proposal.get("currency")
+        or (proposal.get("metadata") or {}).get("currency")
+        or settings.DEFAULT_CURRENCY
+    )
 
     # Build metadata from raw DB document fields if not already present
     if "metadata" not in proposal or not proposal["metadata"]:

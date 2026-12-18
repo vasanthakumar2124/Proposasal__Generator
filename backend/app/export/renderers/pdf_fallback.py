@@ -426,7 +426,7 @@ def render_reportlab_pdf(context: dict) -> bytes:
                 story.append(Spacer(1, 8))
 
     seen: set[str] = set()
-    currency = str(meta.get("currency") or "USD")
+    currency = str(meta.get("currency") or "INR")
     order = context.get("section_order") or section_order_from_rules()
     for key in order:
         if key in ("cover_page", "table_of_contents", "diagrams") or key in seen:

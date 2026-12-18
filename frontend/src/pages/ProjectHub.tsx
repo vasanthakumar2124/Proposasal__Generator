@@ -90,7 +90,7 @@ export default function ProjectHub() {
     setForm({
       goal: project.goal || '',
       budget: project.budget ?? null,
-      currency: project.currency || 'USD',
+      currency: project.currency || 'INR',
       timeline: project.timeline || '',
       notes: project.notes || '',
       status: project.status,
@@ -224,7 +224,7 @@ export default function ProjectHub() {
                 <div className="space-y-2">
                   <label className="text-sm font-medium">Currency</label>
                   <Input
-                    placeholder="USD"
+                    placeholder="INR"
                     maxLength={3}
                     value={form.currency ?? ''}
                     onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })}

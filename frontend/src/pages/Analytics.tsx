@@ -1,13 +1,14 @@
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { analyticsApi, type AnalyticsOverview } from '../api/analytics'
+import { formatCompactINR } from '../lib/currency'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
 import { Button } from '../components/ui/Button'
 import {
   FileText, Users, FolderOpen, TrendingUp, BarChart3, Trophy, Clock,
-  Zap, DollarSign, Activity, AlertCircle,
+  Zap, IndianRupee, Activity, AlertCircle,
 } from 'lucide-react'
 
 const DATE_PRESETS = [
@@ -119,7 +120,7 @@ export default function AnalyticsPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard title="Total Proposals" value={stats.total_proposals ?? 0} icon={FileText} description="All time" />
         <StatCard title="Win Rate" value={`${Math.round((stats.win_rate ?? 0) * 100)}%`} icon={Trophy} description={`${stats.won_proposals ?? 0} won / ${(stats.won_proposals ?? 0) + (stats.lost_proposals ?? 0)} decided`} />
-        <StatCard title="Proposal Value" value={stats.total_value != null ? `$${(stats.total_value / 1000).toFixed(0)}k` : 'N/A'} icon={DollarSign} description={stats.average_value != null ? `Avg $${(stats.average_value / 1000).toFixed(0)}k` : 'No budget data'} />
+        <StatCard title="Proposal Value" value={stats.total_value != null ? formatCompactINR(stats.total_value) : 'N/A'} icon={IndianRupee} description={stats.average_value != null ? `Avg ${formatCompactINR(stats.average_value)}` : 'No budget data'} />
         <StatCard title="Clients" value={outcome.won ?? 0} icon={Users} description="Won proposals" />
       </div>
 

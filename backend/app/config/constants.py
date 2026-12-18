@@ -113,27 +113,57 @@ CURRENCY_SYMBOLS = {
 
 
 def resolve_currency(currency: str | None = None) -> str:
-    code = (currency or "USD").strip().upper()
-    return code if code in CURRENCY_SYMBOLS else "USD"
+    code = (currency or "INR").strip().upper()
+    return code if code in CURRENCY_SYMBOLS else "INR"
 
 
-def detect_currency(text: str = "", explicit: str | None = None, fallback: str = "USD") -> str:
-    """Resolve explicit currency or infer from regional tender cues (defaulting to USD)."""
+def detect_currency(text: str = "", explicit: str | None = None, fallback: str = "INR") -> str:
+    """Resolve explicit currency or infer from regional tender cues (defaulting to INR)."""
     if explicit and explicit.strip():
         return resolve_currency(explicit)
-    lower = (text or "").lower()
-    if any(cue in lower for cue in ("\u20b9", "inr", "rupees", "lakhs", "crores")):
+    lower = f" {(text or '').lower()} "
+    if any(
+        cue in lower
+        for cue in ("\u20b9", "inr", "rs.", " rs ", "rupee", "rupees", "lakh", "lakhs", "crore", "crores", " emd ", " gst ")
+    ):
         return "INR"
+    if any(cue in lower for cue in ("$", "usd", "dollar", " us ")):
+        return "USD"
+    if any(cue in lower for cue in ("\u20ac", " eur ", "euro")):
+        return "EUR"
+    if any(cue in lower for cue in ("\u00a3", " gbp ", "pound sterling")):
+        return "GBP"
     return resolve_currency(fallback)
+
+
+def _format_indian_number(value: float) -> str:
+    """Format an integer/rounded amount with Indian 2-2-3 grouping (e.g. 97,50,000)."""
+    rounded = int(round(value))
+    sign = "-" if rounded < 0 else ""
+    digits = str(abs(rounded))
+    if len(digits) <= 3:
+        return f"{sign}{digits}"
+    last_three = digits[-3:]
+    rest = digits[:-3]
+    groups = []
+    while len(rest) > 2:
+        groups.append(rest[-2:])
+        rest = rest[:-2]
+    if rest:
+        groups.append(rest)
+    return f"{sign}{','.join(reversed(groups))},{last_three}"
 
 
 def format_currency(value, currency: str | None = None, suffix: str = "") -> str:
     """Format numeric amounts cleanly using the selected currency symbol."""
     if value in (None, ""):
         return ""
-    symbol = CURRENCY_SYMBOLS.get(resolve_currency(currency), "$")
+    code = resolve_currency(currency)
+    symbol = CURRENCY_SYMBOLS.get(code, "\u20b9")
     try:
         num = float(value)
+        if code == "INR":
+            return f"{symbol}{_format_indian_number(num)}{suffix}"
         return f"{symbol}{num:,.0f}{suffix}"
     except (TypeError, ValueError):
         return f"{value}{suffix}"

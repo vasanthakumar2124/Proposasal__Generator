@@ -65,11 +65,11 @@ def iter_renderable_sections(proposal: dict, include_diagrams: bool = False):
         yield key, SECTION_LABELS.get(key, key.replace("_", " ").title()), data
 
 
-def _money(value, currency: str = "USD") -> str:
+def _money(value, currency: str = "INR") -> str:
     return format_currency(value, currency)
 
 
-def build_section_blocks(key: str, data, currency: str = "USD") -> list[tuple]:
+def build_section_blocks(key: str, data, currency: str = "INR") -> list[tuple]:
     """Build format-neutral content blocks for a section.
 
     Block types: ("h3", text), ("p", text), ("bullets", [..]), ("table", [headers], [[rows]]).
@@ -372,7 +372,7 @@ def _blocks_requirement_analysis(data) -> list[tuple]:
     return blocks
 
 
-def _blocks_pricing(data: dict, currency: str = "USD") -> list[tuple]:
+def _blocks_pricing(data: dict, currency: str = "INR") -> list[tuple]:
     active_currency = data.get("currency") or currency
     blocks = []
     if data.get("one_time_cost") or data.get("monthly_cost"):

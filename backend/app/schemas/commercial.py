@@ -36,13 +36,13 @@ RevenueBand = Literal[
 ]
 
 REVENUE_BANDS: dict[str, dict[str, Any]] = {
-    "under_25k": {"label": "Under $25k", "floor": 0, "ceil": 25_000},
-    "25k_50k": {"label": "$25k-$50k", "floor": 25_000, "ceil": 50_000},
-    "50k_100k": {"label": "$50k-$100k", "floor": 50_000, "ceil": 100_000},
-    "100k_250k": {"label": "$100k-$250k", "floor": 100_000, "ceil": 250_000},
-    "250k_500k": {"label": "$250k-$500k", "floor": 250_000, "ceil": 500_000},
-    "500k_1m": {"label": "$500k-$1m", "floor": 500_000, "ceil": 1_000_000},
-    "1m_plus": {"label": "$1m+", "floor": 1_000_000, "ceil": None},
+    "under_25k": {"label": "Under ₹5 Lakhs", "floor": 0, "ceil": 500_000},
+    "25k_50k": {"label": "₹5L–₹15L", "floor": 500_000, "ceil": 1_500_000},
+    "50k_100k": {"label": "₹15L–₹30L", "floor": 1_500_000, "ceil": 3_000_000},
+    "100k_250k": {"label": "₹30L–₹75L", "floor": 3_000_000, "ceil": 7_500_000},
+    "250k_500k": {"label": "₹75L–₹1.5 Cr", "floor": 7_500_000, "ceil": 15_000_000},
+    "500k_1m": {"label": "₹1.5 Cr–₹5 Cr", "floor": 15_000_000, "ceil": 50_000_000},
+    "1m_plus": {"label": "₹5 Cr+", "floor": 50_000_000, "ceil": None},
 }
 
 ComplexityLevel = Literal["low", "medium", "high", "very_high"]
@@ -119,7 +119,7 @@ class CostEstimate(BaseModel):
     """Internal cost estimate from the existing PricingEngine (orchestrated,
     not re-implemented) plus user-declared extra costs/contingency."""
 
-    currency: str = "USD"
+    currency: str = "INR"
     one_time_cost: int = 0
     monthly_cost: int = 0
     extra_costs: float = 0
@@ -140,7 +140,7 @@ class RevenueEstimate(BaseModel):
     band_label: str = ""
     lower_bound: Optional[float] = Field(default=None, description="Documented conservative floor used for margin math")
     source: str = ""
-    currency: str = "USD"
+    currency: str = "INR"
 
 
 class MarginEstimate(BaseModel):

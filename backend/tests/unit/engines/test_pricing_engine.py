@@ -79,5 +79,15 @@ class TestPricingEngine:
             "industry_data": {"complexity": "medium"},
         })
         assert result["currency"] == "INR"
+        assert result["one_time_cost"] >= 150_000
+        assert all(rate >= 1000 for rate in result["hourly_rates"].values())
         monthly_opt = next(o for o in result["payment_options"] if o["type"] == "Monthly Subscription")
         assert "\u20b9" in monthly_opt["description"]
+
+    def test_default_pricing_uses_inr_for_indian_market(self):
+        result = self.engine.run({
+            "module_data": {"modules": [{"name": "Core Portal"}]},
+            "industry_data": {"complexity": "medium"},
+        })
+        assert result["currency"] == "INR"
+        assert result["one_time_cost"] >= 150_000
