@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAppSelector } from '../store/hooks'
 import { proposalDocumentApi } from '../api/proposalDocument'
 import { useExportProposal } from '../hooks/useExportProposal'
@@ -27,6 +27,7 @@ import { ArrowLeft, RefreshCw } from 'lucide-react'
 interface ProposalEditorProps {
   proposalId?: string
   defaultSplitPane?: boolean
+  initialSectionKey?: string
   onExportPdf?: () => void
   exportingPdf?: boolean
 }
@@ -34,11 +35,14 @@ interface ProposalEditorProps {
 export default function ProposalEditor({
   proposalId,
   defaultSplitPane = false,
+  initialSectionKey,
   onExportPdf,
   exportingPdf,
 }: ProposalEditorProps = {}) {
   const { id: routeId } = useParams<{ id: string }>()
+  const [searchParams] = useSearchParams()
   const id = proposalId || routeId
+  const sectionFromUrl = initialSectionKey || searchParams.get('section') || undefined
   const navigate = useNavigate()
   const user = useAppSelector((s) => s.auth.user)
   const isReadOnly = user?.role === 'viewer'
@@ -91,7 +95,10 @@ export default function ProposalEditor({
         documentRef.current = doc
         setSections(doc.sections_typed)
         if (doc.sections_typed.length > 0) {
-          setSelectedKey(doc.sections_typed[0].key)
+          const matched = sectionFromUrl
+            ? doc.sections_typed.find((s) => s.key === sectionFromUrl)
+            : undefined
+          setSelectedKey(matched ? matched.key : doc.sections_typed[0].key)
         }
       })
       .catch((err) => {
@@ -679,6 +686,9 @@ export default function ProposalEditor({
         proposalId={id!}
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
+        onEdit={() => setPreviewOpen(false)}
+        onExportPdf={handleExportPdf}
+        exporting={exportingPdf ? 'pdf' : exporting}
       />
     </div>
   )
