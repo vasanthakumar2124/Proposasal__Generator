@@ -439,6 +439,10 @@ def _blocks_pricing(data: dict, currency: str = "INR") -> list[tuple]:
                 ])
             else:
                 rows.append([str(name), str(details), "", ""])
+        if data.get("platform_setup_cost"):
+            rows.append(["Platform Architecture, Licensing & Setup", "—", "Fixed Base", _money(data["platform_setup_cost"], active_currency)])
+        if data.get("one_time_cost") and data.get("platform_setup_cost"):
+            rows.append(["Total One-Time Development Investment", str(data.get("total_effort_hours", "")), "", _money(data["one_time_cost"], active_currency)])
         blocks.append(("h3", "Effort Breakdown"))
         blocks.append(("table", ["Module", "Hours", "Rate", "Cost"], rows))
     if data.get("payment_options"):
@@ -522,7 +526,11 @@ def _blocks_sla(data: dict) -> list[tuple]:
     credits = data.get("service_credits") or {}
     if isinstance(credits, dict) and credits:
         blocks.append(("h3", "Service Credits"))
-        blocks.append(("table", ["Condition", "Credit"], [[str(k), str(v)] for k, v in credits.items()]))
+        blocks.append((
+            "table",
+            ["Condition", "Credit"],
+            [[str(k).replace("below_", "Below ").replace("_", " "), str(v)] for k, v in credits.items()],
+        ))
     windows = data.get("maintenance_windows") or {}
     if isinstance(windows, dict) and windows:
         blocks.append(("h3", "Maintenance Windows"))
@@ -535,7 +543,8 @@ def _blocks_team(data) -> list[tuple]:
     if isinstance(data, list):
         for m in data:
             if isinstance(m, dict):
-                rows.append([str(m.get("role") or m.get("title") or ""), str(m.get("seniority") or ""), str(m.get("allocation") or "")])
+                alloc = str(m.get("allocation") or "").replace("_", "-").title()
+                rows.append([str(m.get("role") or m.get("title") or ""), str(m.get("seniority") or ""), alloc])
             else:
                 rows.append([str(m), "", ""])
     if rows:

@@ -136,6 +136,9 @@ def build_batch_context(
     """
     req_subset = _select_req_keys(batch_keys, requirements)
     ctx_subset = _select_ctx_keys(batch_keys, business_context)
+    facts = _extract_canonical_facts(business_context)
+    if facts:
+        ctx_subset = {"canonical_facts": facts, **ctx_subset}
 
     req_json = _compact_json(req_subset)
     ctx_json = _compact_json(ctx_subset)
@@ -402,3 +405,30 @@ def _aggressive_truncate(text: str, max_tokens: int) -> str:
         return _compact_json(result)
 
     return text
+
+
+def _extract_canonical_facts(business_context: dict) -> dict[str, Any]:
+    """Build a compact, non-ambiguous facts block (timeline weeks, costs, stack)
+    that stays at the front of the batch context even under token truncation."""
+    if not isinstance(business_context, dict) or not business_context:
+        return {}
+    facts: dict[str, Any] = {}
+    tl = business_context.get("timeline_data") or {}
+    if isinstance(tl, dict):
+        if tl.get("total_duration_weeks"):
+            facts["timeline_weeks"] = tl["total_duration_weeks"]
+        if tl.get("total_duration_months"):
+            facts["timeline_months"] = tl["total_duration_months"]
+    pr = business_context.get("pricing_data") or {}
+    if isinstance(pr, dict):
+        for k in ("currency", "one_time_cost", "monthly_cost", "five_year_tco", "total_effort_hours"):
+            if pr.get(k):
+                facts[k] = pr[k]
+    stack = (business_context.get("tech_stack_data") or {}).get("technology_stack") or {}
+    if isinstance(stack, dict) and stack:
+        facts["tech_stack"] = {
+            layer: [item.get("name", str(item)) if isinstance(item, dict) else str(item) for item in techs]
+            for layer, techs in stack.items()
+            if techs
+        }
+    return facts

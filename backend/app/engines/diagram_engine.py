@@ -198,8 +198,15 @@ class DiagramEngine(BaseEngine):
                 )
 
             if steps:
+                import re as _wf_re
                 for si, step_text in enumerate(steps[:3]):
-                    bullet_lines = self._wrap_text(f"• {step_text}", max_chars=max_body_chars, max_lines=1)
+                    clean_step = _wf_re.sub(
+                        r"^(?:trigger/input step|processing/validation step|notification/reporting(?: output)? step)\s*:\s*",
+                        "",
+                        step_text,
+                        flags=_wf_re.I,
+                    ).strip() or step_text
+                    bullet_lines = self._wrap_text(f"• {clean_step}", max_chars=max_body_chars, max_lines=1)
                     dy = y + 52 + si * 16
                     lines.append(
                         f'  <text x="{x + 12}" y="{dy}" font-family="Arial, sans-serif" font-size="8.5" fill="{COLORS["text"]}" text-anchor="start">{self._escape_xml(bullet_lines[0])}</text>'

@@ -294,6 +294,15 @@ class ModuleEngine(BaseEngine):
                 logger.warning("Module LLM returned no valid core modules, using lookup fallback")
                 return fallback
 
+            # Guard against tender-bidding hallucinations (e.g., turning EMD or
+            # e-tender portal rules into software modules for a monitoring app).
+            bidding_mod_words = ("earnest money", "emd ", "tender document", "contract signing", "bid submission")
+            if not any(k in search_blob for k in ("e-procurement portal", "tendering software", "bid management platform")):
+                off_topic_count = sum(1 for m in core if any(bw in m["name"].lower() for bw in bidding_mod_words))
+                if off_topic_count >= max(2, len(core) // 2):
+                    logger.warning("Module LLM produced bidding-admin modules (%d/%d); using domain preset", off_topic_count, len(core))
+                    return fallback
+
             return {"core": core[:8], "advanced": advanced[:6]}
         except Exception as e:
             logger.warning("Module LLM call failed (%s), using lookup fallback", e)
@@ -319,7 +328,20 @@ class ModuleEngine(BaseEngine):
             entry = {"name": name, "description": description}
             raw_steps = item.get("workflow_steps")
             if isinstance(raw_steps, list):
-                steps = [str(s).strip() for s in raw_steps if isinstance(s, str) and len(s.strip()) >= 5][:4]
+                import re
+                steps = []
+                for s in raw_steps:
+                    if not isinstance(s, str):
+                        continue
+                    cleaned_step = re.sub(
+                        r"^(?:trigger/input step|processing/validation step|notification/reporting(?: output)? step)\s*:\s*",
+                        "",
+                        s.strip(),
+                        flags=re.I,
+                    ).strip()
+                    if len(cleaned_step) >= 5:
+                        steps.append(cleaned_step)
+                steps = steps[:4]
                 if steps:
                     entry["workflow_steps"] = steps
             valid.append(entry)
