@@ -111,3 +111,23 @@ def test_workflow_svg_renders_directional_arrows_and_workflow_steps():
     assert "Ingest CCTV feeds" in svg
     assert "SLA Health Monitor" in svg
     assert "across 6 core solution modules" in svg
+
+
+def test_workflow_svg_orders_stages_and_prevents_ellipsis_clipping():
+    engine = DiagramEngine()
+    modules = [
+        {"name": "Traffic Data Ingestion", "workflow_steps": ["Ingest live sensor feeds", "Validate & process events", "Update database & alerts"]},
+        {"name": "Map API Integration", "workflow_steps": ["Authenticate API keys", "Request map tiles & layers", "Cache & serve to dashboard"]},
+        {"name": "Real-time Dashboard", "workflow_steps": ["Fetch latest traffic updates", "Render map layers cleanly", "Refresh view every minute"]},
+        {"name": "Alert & Penalty Engine", "workflow_steps": ["Monitor data latency", "Detect anomaly spikes", "Log penalty & notify team"]},
+        {"name": "Maintenance Scheduler", "workflow_steps": ["Plan maintenance windows", "Execute automated checks", "Report status to admin"]},
+        {"name": "User & Role Management", "workflow_steps": ["Authenticate user accounts", "Assign role permissions", "Audit access logs"]},
+        {"name": "SLA Monitoring", "workflow_steps": ["Poll uptime & latency metrics", "Correlate anomaly events", "Trigger SLA escalations"]},
+        {"name": "Incident Management", "workflow_steps": ["Capture incident details", "Assign resolution owner", "Update status & notify"]},
+    ]
+    svg = engine._generate_workflow_svg(modules, {"requirements": {"domain": "custom"}})
+
+    assert "..." not in svg
+    assert svg.index("User &amp; Role Management") < svg.index("Traffic Data Ingestion")
+    assert svg.index("Traffic Data Ingestion") < svg.index("SLA Monitoring")
+    assert svg.index("Incident Management") < svg.index("Maintenance Scheduler")

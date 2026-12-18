@@ -25,11 +25,10 @@ Output valid JSON with these exact keys:
 }}
 
 Rules:
-- 3-8 core modules and 0-6 advanced modules.
+- 3-8 core modules and 0-6 advanced modules, ordered in end-to-end operational flow (access/intake, data ingestion/APIs, live processing/dashboard, alerting/incidents, SLA/reporting/maintenance).
 - Every module must represent actual delivered software functionality traced to the client's operational use case
   (never turn commercial bidding rules like EMD, sealed-bid submission, or stamp paper into application modules).
-- Names are short noun phrases ("Live Traffic Map & Congestion View"); workflow_steps must be crisp 3-6 word
-  action phrases WITHOUT labels like "Trigger/input step:" or "Processing/validation step:".
+- Names are short noun phrases ("Live Traffic Map & Congestion View"); workflow_steps must be concise 3-4 complete words (under 28 characters each) WITHOUT truncation or labels like "Trigger/input step:".
 
 Project context:
 Domain tag (broad category only): {domain}
