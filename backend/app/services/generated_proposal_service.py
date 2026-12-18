@@ -147,23 +147,37 @@ class GeneratedProposalService:
         if isinstance(normalized_context, dict):
             normalized_requirements = normalized_context.get("requirements")
 
-        if normalized_requirements is None:
+        needs_rfp_rescue = (
+            normalized_requirements is None
+            or (
+                isinstance(normalized_requirements, dict)
+                and not normalized_requirements.get("core_features")
+                and len(str(normalized_requirements.get("description") or "")) < 140
+            )
+        )
+        if needs_rfp_rescue:
             try:
                 existing_doc = await self.get_proposal(doc_id)
                 project_id = existing_doc.get("project_id") if isinstance(existing_doc, dict) else None
                 if project_id:
                     from app.services.rfp_service import rfp_service, rfp_extraction_to_requirements
 
-                    rfp_doc = await rfp_service.get_latest(org_id, project_id)
+                    rfp_doc = await rfp_service.get_latest(org_id, project_id, include_content=True)
                     extraction = rfp_doc.get("extraction") if isinstance(rfp_doc, dict) else None
-                    if isinstance(extraction, dict) and (extraction.get("key_requirements") or extraction.get("title")):
-                        normalized_requirements = rfp_extraction_to_requirements(
+                    raw_text = str(rfp_doc.get("raw_text") or "") if isinstance(rfp_doc, dict) else ""
+                    if isinstance(extraction, dict) and (extraction.get("key_requirements") or extraction.get("title") or raw_text):
+                        base_reqs = normalized_requirements if isinstance(normalized_requirements, dict) else {}
+                        rescued_reqs = rfp_extraction_to_requirements(
                             extraction,
-                            domain=domain,
-                            project_type=project_type,
-                            client_input=client_input,
-                            compliance_matrix=rfp_doc.get("compliance_matrix"),
+                            domain=domain or base_reqs.get("domain"),
+                            project_type=project_type or base_reqs.get("project_type"),
+                            client_input=client_input or str(base_reqs.get("client_input") or ""),
+                            compliance_matrix=rfp_doc.get("compliance_matrix") if isinstance(rfp_doc, dict) else None,
+                            raw_text=raw_text,
                         )
+                        normalized_requirements = rescued_reqs
+                        if isinstance(normalized_context, dict):
+                            normalized_context["requirements"] = rescued_reqs
                         logger.info(
                             "Reusing extracted RFP requirements for project %s (skipping LLM re-parse)",
                             project_id,
@@ -202,6 +216,7 @@ class GeneratedProposalService:
                     "logo_url": cp.logo_url,
                     "proposal_footer": cp.proposal_footer,
                     "proposal_disclaimer": cp.proposal_disclaimer,
+                    "hourly_rates": getattr(cp, "hourly_rates", {}) or {},
                 }
         except Exception as e:
             logger.warning("Could not load company profile: %s", e)

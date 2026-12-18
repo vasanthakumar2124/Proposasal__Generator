@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { proposalLifecycleApi } from '../../api/v2'
-import { Button } from '../ui/Button'
 
 const OUTCOMES: { value: string; label: string }[] = [
   { value: 'pending', label: 'Pending' },
@@ -17,6 +16,7 @@ export default function OutcomeControl({ proposalId, outcome }: { proposalId: st
     mutationFn: (value: string) => proposalLifecycleApi.setOutcome(proposalId, value),
     onSuccess: () => {
       setMessage('Outcome updated')
+      qc.invalidateQueries({ queryKey: ['proposal', proposalId] })
       qc.invalidateQueries({ queryKey: ['proposals', proposalId] })
       qc.invalidateQueries({ queryKey: ['analytics-dashboard'] })
     },
@@ -27,23 +27,25 @@ export default function OutcomeControl({ proposalId, outcome }: { proposalId: st
   })
 
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      <span className="text-xs text-gray-500">Outcome:</span>
-      {OUTCOMES.map((o) => (
-        <Button
-          key={o.value}
-          size="sm"
-          variant={outcome === o.value ? 'default' : 'outline'}
-          onClick={() => {
-            setMessage(null)
-            mutation.mutate(o.value)
-          }}
-          disabled={mutation.isPending}
-        >
-          {o.label}
-        </Button>
-      ))}
-      {message && <span className="text-xs text-gray-500">{message}</span>}
-    </div>
+    <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+      <span className="font-medium">Outcome</span>
+      <select
+        aria-label="Proposal outcome"
+        className="h-8 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-amber-600 focus:outline-none"
+        value={outcome || 'pending'}
+        disabled={mutation.isPending}
+        onChange={(e) => {
+          setMessage(null)
+          mutation.mutate(e.target.value)
+        }}
+      >
+        {OUTCOMES.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      {message && <span className="text-[11px] text-slate-500">{message}</span>}
+    </label>
   )
 }

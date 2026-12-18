@@ -158,7 +158,33 @@ def rfp_extraction_to_requirements(
     project_type: str | None = None,
     client_input: str = "",
     compliance_matrix: dict | None = None,
+    raw_text: str = "",
 ) -> dict:
+    """Convert an RFP extraction dictionary + optional raw text into structured generator requirements."""
+    from app.agents.rfp_extraction_agent import deterministic_extract_rfp
+
+    effective_extraction = dict(extraction or {})
+    if raw_text and raw_text.strip() and (
+        not effective_extraction.get("key_requirements") or effective_extraction.get("_fallback")
+    ):
+        rescued = deterministic_extract_rfp(
+            raw_text,
+            fallback_title=str(effective_extraction.get("title") or "Untitled RFP").strip() or "Untitled RFP",
+        )
+        if not effective_extraction.get("key_requirements"):
+            effective_extraction["key_requirements"] = rescued.get("key_requirements", [])
+        if not effective_extraction.get("client_name"):
+            effective_extraction["client_name"] = rescued.get("client_name", "")
+        if not effective_extraction.get("deadlines"):
+            effective_extraction["deadlines"] = rescued.get("deadlines", [])
+        if not effective_extraction.get("compliance_clauses"):
+            effective_extraction["compliance_clauses"] = rescued.get("compliance_clauses", [])
+        if not effective_extraction.get("submission_notes"):
+            effective_extraction["submission_notes"] = rescued.get("submission_notes", [])
+        if rescued.get("title") and len(rescued["title"]) > len(str(effective_extraction.get("title") or "")):
+            effective_extraction["title"] = rescued["title"]
+
+    extraction = effective_extraction
     """Map stored RFP extraction JSON to RequirementAgent's canonical schema so
     generation skips a redundant LLM extraction pass."""
     reqs = extraction.get("key_requirements") or []
@@ -287,12 +313,17 @@ class RfpService:
             "created_at": doc.get("created_at").isoformat() if doc.get("created_at") else None,
         }
 
-    async def get_latest(self, org_id: str, project_id: str) -> Optional[dict]:
+    async def get_latest(self, org_id: str, project_id: str, *, include_content: bool = False) -> Optional[dict]:
         doc = await (await self._collection()).find_one(
             {"organization_id": org_id, "project_id": project_id},
             sort=[("created_at", -1)],
         )
-        return self._public(doc) if doc else None
+        if not doc:
+            return None
+        public = self._public(doc)
+        if include_content:
+            public["raw_text"] = str(doc.get("content") or "")
+        return public
 
     async def list_rfps(self, org_id: str, project_id: str) -> list[dict]:
         cursor = (await self._collection()).find(

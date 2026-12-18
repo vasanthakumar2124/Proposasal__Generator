@@ -8,11 +8,19 @@ import ProposalDetail from './ProposalDetail'
 import { store } from '../store'
 import { proposalsApi } from '../api/proposals'
 import { proposalDocumentApi } from '../api/proposalDocument'
+import { proposalLifecycleApi } from '../api/v2'
 
 vi.mock('../api/proposals', () => ({
   proposalsApi: {
     get: vi.fn(),
     generate: vi.fn(),
+  },
+}))
+
+vi.mock('../api/v2', () => ({
+  proposalLifecycleApi: {
+    changeStatus: vi.fn().mockResolvedValue({ data: { status: 'review' } }),
+    setOutcome: vi.fn().mockResolvedValue({ data: { outcome: 'won' } }),
   },
 }))
 
@@ -224,5 +232,35 @@ describe('ProposalDetail retry', () => {
     renderPage('prop-draft-1')
     await user.click(await screen.findByRole('button', { name: /edit executive summary/i }))
     expect(await screen.findByRole('button', { name: /reader & collaboration/i })).toBeInTheDocument()
+  })
+
+  it('keeps action toolbar grouped cleanly with Export dropdown and select controls', async () => {
+    const user = userEvent.setup()
+    vi.mocked(proposalsApi.get).mockResolvedValue({
+      data: {
+        ...ERROR_PROPOSAL.data,
+        _id: 'prop-draft-1',
+        status: 'draft',
+        error: null,
+        sections: { executive_summary: { business_overview: 'Ready' } },
+      },
+    } as never)
+
+    renderPage('prop-draft-1')
+    const outcomeSelect = await screen.findByLabelText('Proposal outcome')
+    const statusSelect = screen.getByLabelText('Workflow status')
+
+    await user.selectOptions(outcomeSelect, 'won')
+    expect(proposalLifecycleApi.setOutcome).toHaveBeenCalledWith('prop-draft-1', 'won')
+
+    await user.selectOptions(statusSelect, 'review')
+    expect(proposalLifecycleApi.changeStatus).toHaveBeenCalledWith('prop-draft-1', 'review')
+
+    await user.click(screen.getByRole('button', { name: /export/i }))
+    expect(screen.getByRole('menuitem', { name: /pdf document/i })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /fullscreen edit/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('menuitem', { name: /word \(\.docx\)/i }))
+    expect(mockExportProposal).toHaveBeenCalledWith('prop-draft-1', 'docx', 'Food Website')
   })
 })

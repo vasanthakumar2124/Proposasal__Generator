@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useProposal } from '../hooks/useProposals'
@@ -10,7 +10,7 @@ import { Toast } from '../components/ui/Toast'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Skeleton } from '../components/ui/Skeleton'
-import { ArrowLeft, FileText, Download, FileDown, AlertTriangle, PenSquare, Loader2, Columns2, BookOpenCheck, Eye } from 'lucide-react'
+import { ArrowLeft, FileText, Download, FileDown, AlertTriangle, PenSquare, Loader2, Columns2, BookOpenCheck, Eye, ChevronDown } from 'lucide-react'
 import { ProposalPreview } from '../components/proposal-editor/ProposalPreview'
 import VersionHistory from '../components/proposal/VersionHistory'
 import StatusControl from '../components/proposal/StatusControl'
@@ -86,6 +86,26 @@ export default function ProposalDetail() {
   const { toasts, addToast, removeToast } = useToast()
   const [retrying, setRetrying] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [exportMenuOpen, setExportMenuOpen] = useState(false)
+  const exportMenuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!exportMenuOpen) return
+    const handleMouseDown = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExportMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleMouseDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [exportMenuOpen])
 
   const switchMode = (mode: 'view' | 'edit', sectionKey?: string) => {
     const next = new URLSearchParams(searchParams)
@@ -259,30 +279,98 @@ export default function ProposalDetail() {
         </Badge>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <StatusControl proposalId={id!} status={proposal.status} />
-        <OutcomeControl proposalId={id!} outcome={proposal.outcome || 'pending'} />
-        <Button variant="outline" size="sm" onClick={() => setPreviewOpen(true)}>
-          <Eye className="h-4 w-4 mr-1" /> A4 Preview
-        </Button>
-        <Button variant="default" size="sm" onClick={() => switchMode('edit')}>
-          <Columns2 className="h-4 w-4 mr-1" /> Split-Pane Editor
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => navigate(`/proposals/${id}/edit`)}>
-          <PenSquare className="h-4 w-4 mr-1" /> Fullscreen Edit
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => handleExport('html')} disabled={exporting === 'html'}>
-          <FileText className="h-4 w-4 mr-1" /> HTML
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => handleExport('pdf')} disabled={exporting === 'pdf'}>
-          <Download className="h-4 w-4 mr-1" /> PDF
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => handleExport('docx')} disabled={exporting === 'docx'}>
-          <FileDown className="h-4 w-4 mr-1" /> DOCX
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => handleExport('pptx')} disabled={exporting === 'pptx'}>
-          <FileDown className="h-4 w-4 mr-1" /> PPTX
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white/80 px-3.5 py-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusControl proposalId={id!} status={proposal.status} />
+          <span className="hidden sm:inline-block h-4 w-px bg-stone-200" aria-hidden="true" />
+          <OutcomeControl proposalId={id!} outcome={proposal.outcome || 'pending'} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setPreviewOpen(true)}>
+            <Eye className="h-4 w-4 mr-1" /> A4 Preview
+          </Button>
+          <Button variant="default" size="sm" onClick={() => switchMode('edit')}>
+            <Columns2 className="h-4 w-4 mr-1" /> Split-Pane Editor
+          </Button>
+          <div className="relative" ref={exportMenuRef}>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-haspopup="menu"
+              aria-expanded={exportMenuOpen}
+              onClick={() => setExportMenuOpen((prev) => !prev)}
+              disabled={Boolean(exporting)}
+            >
+              <Download className="h-4 w-4 mr-1" />
+              {exporting ? `Exporting ${exporting.toUpperCase()}...` : 'Export'}
+              <ChevronDown className="h-3.5 w-3.5 ml-1" />
+            </Button>
+            {exportMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Export options"
+                className="absolute right-0 mt-1.5 w-48 rounded-xl border border-stone-200 bg-white py-1 shadow-lg z-30"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false)
+                    handleExport('pdf')
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-stone-100"
+                >
+                  <Download className="h-3.5 w-3.5" /> PDF Document
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false)
+                    handleExport('docx')
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-stone-100"
+                >
+                  <FileDown className="h-3.5 w-3.5" /> Word (.docx)
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false)
+                    handleExport('html')
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-stone-100"
+                >
+                  <FileText className="h-3.5 w-3.5" /> HTML Document
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false)
+                    handleExport('pptx')
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-stone-100"
+                >
+                  <FileDown className="h-3.5 w-3.5" /> PowerPoint (.pptx)
+                </button>
+                <div className="my-1 border-t border-stone-100" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false)
+                    navigate(`/proposals/${id}/edit`)
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-stone-100"
+                >
+                  <PenSquare className="h-3.5 w-3.5" /> Fullscreen Edit
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {exportError && (

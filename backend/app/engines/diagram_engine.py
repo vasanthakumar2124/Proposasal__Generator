@@ -118,23 +118,23 @@ class DiagramEngine(BaseEngine):
     def _generate_workflow_svg(self, modules: list, context: dict) -> str:
         if not modules:
             modules = [
-                {"name": "User Portal", "description": "Client-facing interface"},
-                {"name": "Core Engine", "description": "Business logic & processing"},
-                {"name": "Analytics", "description": "Reporting & insights"},
-                {"name": "Integration", "description": "Third-party connectors"},
+                {"name": "User Portal", "description": "Client-facing interface", "workflow_steps": ["Authenticate users", "Capture requests"]},
+                {"name": "Core Engine", "description": "Business logic & processing", "workflow_steps": ["Process workflows", "Validate rules"]},
+                {"name": "Analytics", "description": "Reporting & insights", "workflow_steps": ["Aggregate KPIs", "Export reports"]},
+                {"name": "Integration", "description": "Third-party connectors", "workflow_steps": ["Sync external APIs", "Stream events"]},
             ]
 
         items = [m if isinstance(m, dict) else {"name": str(m)} for m in modules[:8]]
-        cols = min(max(len(items), 1), 4)
+        cols = 3 if len(items) in (5, 6) else min(max(len(items), 1), 4)
         rows = (len(items) + cols - 1) // cols
 
-        card_w = 162
-        card_h = 84
-        gap_x = 24
-        gap_y = 32
+        card_w = 212 if cols <= 3 else 166
+        card_h = 104
+        gap_x = 28
+        gap_y = 36
         pad_x = 28
-        header_h = 56
-        svg_w = max(cols * card_w + max(cols - 1, 0) * gap_x + pad_x * 2, 680)
+        header_h = 60
+        svg_w = max(cols * card_w + max(cols - 1, 0) * gap_x + pad_x * 2, 720)
         svg_h = header_h + rows * card_h + max(rows - 1, 0) * gap_y + 28
 
         domain_suffix = self._domain_label(context)
@@ -142,12 +142,19 @@ class DiagramEngine(BaseEngine):
 
         lines = [
             *self._svg_header(svg_w, svg_h),
+            '<defs>',
+            f'  <marker id="wf-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">',
+            f'    <path d="M0,1 L7,4 L0,7 Z" fill="{COLORS["secondary"]}"/>',
+            '  </marker>',
+            '</defs>',
             f'<rect x="0" y="0" width="{svg_w}" height="{svg_h}" fill="{COLORS["white"]}" rx="8" stroke="{COLORS["grid"]}" stroke-width="1"/>',
             f'<text x="{svg_w / 2}" y="30" font-family="Arial, sans-serif" font-size="15" font-weight="bold" fill="{COLORS["text"]}" text-anchor="middle">{self._escape_xml(title)}</text>',
             f'<text x="{svg_w / 2}" y="46" font-family="Arial, sans-serif" font-size="9.5" fill="{COLORS["muted"]}" text-anchor="middle">End-to-end execution flow across {len(items)} core solution modules</text>',
         ]
 
         coords: list[tuple[float, float]] = []
+        max_title_chars = 26 if cols <= 3 else 20
+        max_body_chars = 30 if cols <= 3 else 24
         for idx, mod in enumerate(items):
             r = idx // cols
             c = idx % cols
@@ -159,11 +166,9 @@ class DiagramEngine(BaseEngine):
             coords.append((x, y))
 
             name = str(mod.get("name") or mod.get("module_name") or f"Module {idx + 1}")
-            steps = mod.get("workflow_steps") if isinstance(mod.get("workflow_steps"), list) else []
-            step_preview = " -> ".join(str(s).strip() for s in steps[:2] if str(s).strip())
-            desc = step_preview or str(mod.get("description") or "").strip()
-            name_lines = self._wrap_text(name, max_chars=21, max_lines=2)
-            desc_lines = self._wrap_text(desc, max_chars=25, max_lines=2) if desc else []
+            steps = [str(s).strip() for s in (mod.get("workflow_steps") or []) if str(s).strip()]
+            desc = str(mod.get("description") or "").strip()
+            name_lines = self._wrap_text(name, max_chars=max_title_chars, max_lines=2)
 
             # Card base + top navy accent bar
             lines.append(
@@ -173,16 +178,16 @@ class DiagramEngine(BaseEngine):
                 f'  <rect x="{x}" y="{y}" width="{card_w}" height="34" rx="7" fill="{COLORS["primary"]}"/>'
             )
             lines.append(
-                f'  <rect x="{x + 7}" y="{y + 7}" width="20" height="16" rx="4" fill="{COLORS["accent"]}"/>'
+                f'  <rect x="{x + 8}" y="{y + 7}" width="22" height="18" rx="4" fill="{COLORS["accent"]}"/>'
             )
             lines.append(
-                f'  <text x="{x + 17}" y="{y + 18.5}" font-family="Arial, sans-serif" font-size="8.5" font-weight="bold" fill="{COLORS["white"]}" text-anchor="middle">{idx + 1:02d}</text>'
+                f'  <text x="{x + 19}" y="{y + 19.5}" font-family="Arial, sans-serif" font-size="8.5" font-weight="bold" fill="{COLORS["white"]}" text-anchor="middle">{idx + 1:02d}</text>'
             )
 
-            title_center_x = x + 32 + (card_w - 38) / 2
+            title_center_x = x + 34 + (card_w - 40) / 2
             if len(name_lines) == 1:
                 lines.append(
-                    f'  <text x="{title_center_x}" y="{y + 20}" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" fill="{COLORS["white"]}" text-anchor="middle">{self._escape_xml(name_lines[0])}</text>'
+                    f'  <text x="{title_center_x}" y="{y + 21}" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" fill="{COLORS["white"]}" text-anchor="middle">{self._escape_xml(name_lines[0])}</text>'
                 )
             else:
                 lines.append(
@@ -192,23 +197,34 @@ class DiagramEngine(BaseEngine):
                     f'  <text x="{title_center_x}" y="{y + 26}" font-family="Arial, sans-serif" font-size="9.5" font-weight="bold" fill="{COLORS["white"]}" text-anchor="middle">{self._escape_xml(name_lines[1])}</text>'
                 )
 
-            if desc_lines:
-                for li, dline in enumerate(desc_lines):
-                    dy = y + 52 + li * 13
+            if steps:
+                for si, step_text in enumerate(steps[:3]):
+                    bullet_lines = self._wrap_text(f"• {step_text}", max_chars=max_body_chars, max_lines=1)
+                    dy = y + 52 + si * 16
                     lines.append(
-                        f'  <text x="{x + card_w / 2}" y="{dy}" font-family="Arial, sans-serif" font-size="8.5" fill="{COLORS["text"]}" text-anchor="middle">{self._escape_xml(dline)}</text>'
+                        f'  <text x="{x + 12}" y="{dy}" font-family="Arial, sans-serif" font-size="8.5" fill="{COLORS["text"]}" text-anchor="start">{self._escape_xml(bullet_lines[0])}</text>'
                     )
             else:
-                lines.append(
-                    f'  <text x="{x + card_w / 2}" y="{y + 58}" font-family="Arial, sans-serif" font-size="8.5" fill="{COLORS["muted"]}" text-anchor="middle">Integrated capability</text>'
-                )
+                desc_lines = self._wrap_text(desc, max_chars=max_body_chars, max_lines=3) if desc else []
+                if desc_lines:
+                    for li, dline in enumerate(desc_lines):
+                        dy = y + 53 + li * 14
+                        lines.append(
+                            f'  <text x="{x + card_w / 2}" y="{dy}" font-family="Arial, sans-serif" font-size="8.5" fill="{COLORS["text"]}" text-anchor="middle">{self._escape_xml(dline)}</text>'
+                        )
+                else:
+                    lines.append(
+                        f'  <text x="{x + card_w / 2}" y="{y + 64}" font-family="Arial, sans-serif" font-size="8.5" fill="{COLORS["muted"]}" text-anchor="middle">Integrated capability</text>'
+                    )
 
-            # Horizontal connector within same row
+            # Horizontal connector within same row with directional arrowhead
             if idx < len(items) - 1 and (idx + 1) % cols != 0:
                 ax = x + card_w
                 ay = y + card_h / 2
-                bx = x + card_w + gap_x
-                lines.append(f'  <line x1="{ax}" y1="{ay}" x2="{bx}" y2="{ay}" stroke="{COLORS["secondary"]}" stroke-width="1.8"/>')
+                bx = x + card_w + gap_x - 2
+                lines.append(
+                    f'  <line x1="{ax}" y1="{ay}" x2="{bx}" y2="{ay}" stroke="{COLORS["secondary"]}" stroke-width="1.8" marker-end="url(#wf-arrow)"/>'
+                )
 
         # Row-to-row connector when multiple rows exist
         for r in range(rows - 1):
@@ -221,7 +237,9 @@ class DiagramEngine(BaseEngine):
             y2 = first_next_row[1]
             lines.append(f'  <line x1="{x1}" y1="{y1}" x2="{x1}" y2="{mid_y}" stroke="{COLORS["secondary"]}" stroke-width="1.5"/>')
             lines.append(f'  <line x1="{x1}" y1="{mid_y}" x2="{x2}" y2="{mid_y}" stroke="{COLORS["secondary"]}" stroke-width="1.5"/>')
-            lines.append(f'  <line x1="{x2}" y1="{mid_y}" x2="{x2}" y2="{y2}" stroke="{COLORS["secondary"]}" stroke-width="1.5"/>')
+            lines.append(
+                f'  <line x1="{x2}" y1="{mid_y}" x2="{x2}" y2="{y2 - 2}" stroke="{COLORS["secondary"]}" stroke-width="1.5" marker-end="url(#wf-arrow)"/>'
+            )
 
         lines.append("</svg>")
         return "\n".join(lines)
