@@ -66,6 +66,17 @@
 {% if key == "executive_summary" and executive_summary %}
 <div id="sec-executive_summary" class="section">
   <h2>Executive Summary</h2>
+  {% if executive_summary.kpi_highlights %}
+  <div class="kpi-strip">
+    {% for kpi in executive_summary.kpi_highlights %}
+    {% set parts = kpi.split("|", 1) if "|" in kpi else [kpi, ""] %}
+    <div class="kpi-card">
+      <div class="kpi-card-value">{{ parts[0]|trim }}</div>
+      {% if parts[1]|trim %}<div class="kpi-card-label">{{ parts[1]|trim }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
   {% if executive_summary.business_overview %}<p><strong>Overview:</strong> {{ executive_summary.business_overview }}</p>{% endif %}
   {% if executive_summary.problem_statement %}<p><strong>Problem Statement:</strong> {{ executive_summary.problem_statement }}</p>{% endif %}
   {% if executive_summary.proposed_solution %}<p><strong>Proposed Solution:</strong> {{ executive_summary.proposed_solution }}</p>{% endif %}
@@ -145,6 +156,8 @@
   <p class="diagram-caption">System Architecture Overview</p>
   {% endif %}
   {% if proposed_solution.workflow %}<h3>Workflow</h3><p>{{ proposed_solution.workflow }}</p>{% endif %}
+  {% if proposed_solution.data_flow %}<h3>Data Flow</h3><p>{{ proposed_solution.data_flow }}</p>{% endif %}
+  {% if proposed_solution.operational_optimization %}<h3>Operational &amp; Cost Optimization</h3><p>{{ proposed_solution.operational_optimization }}</p>{% endif %}
   {% if include_diagrams_appendix and workflow_diagram_svg %}
   <div class="diagram-container">
     {{ workflow_diagram_svg | safe }}
@@ -174,32 +187,50 @@
   {% if module_breakdown.standard_modules %}
   <h3>Standard Modules</h3>
   <table>
-    <thead><tr><th>Module</th><th>Description</th></tr></thead>
+    <thead><tr><th>Module</th><th>Description &amp; Workflow</th></tr></thead>
     <tbody>
     {% for m in module_breakdown.standard_modules %}
-    <tr><td>{{ m.name or m.module_name or m }}</td><td>{{ m.description or "" }}</td></tr>
+    <tr>
+      <td>{{ m.name or m.module_name or m }}</td>
+      <td>
+        {{ m.description or "" }}
+        {% if m.workflow_steps %}<div class="workflow-hint"><strong>Workflow:</strong> {{ m.workflow_steps|join(" &rarr; ") }}</div>{% endif %}
+      </td>
+    </tr>
     {% endfor %}
     </tbody>
   </table>
   {% endif %}
   {% if module_breakdown.custom_modules %}
   <h3>Custom Modules</h3>
-  <p>Custom modules are built specifically for this project and billed separately from standard modules.</p>
+  <p>Custom modules are built specifically for this project and priced per tender scope.</p>
   <table>
-    <thead><tr><th>Module</th><th>Description</th></tr></thead>
+    <thead><tr><th>Module</th><th>Description &amp; Workflow</th></tr></thead>
     <tbody>
     {% for m in module_breakdown.custom_modules %}
-    <tr><td>{{ m.name or m.module_name or m }}</td><td>{{ m.description or "" }}</td></tr>
+    <tr>
+      <td>{{ m.name or m.module_name or m }}</td>
+      <td>
+        {{ m.description or "" }}
+        {% if m.workflow_steps %}<div class="workflow-hint"><strong>Workflow:</strong> {{ m.workflow_steps|join(" &rarr; ") }}</div>{% endif %}
+      </td>
+    </tr>
     {% endfor %}
     </tbody>
   </table>
   {% endif %}
   {% else %}
   <table>
-    <thead><tr><th>Module</th><th>Description</th></tr></thead>
+    <thead><tr><th>Module</th><th>Description &amp; Workflow</th></tr></thead>
     <tbody>
     {% for m in module_breakdown %}
-    <tr><td>{{ m.name or m.module_name or m }}</td><td>{{ m.description or "" }}</td></tr>
+    <tr>
+      <td>{{ m.name or m.module_name or m }}</td>
+      <td>
+        {{ m.description or "" }}
+        {% if m.workflow_steps %}<div class="workflow-hint"><strong>Workflow:</strong> {{ m.workflow_steps|join(" &rarr; ") }}</div>{% endif %}
+      </td>
+    </tr>
     {% endfor %}
     </tbody>
   </table>
@@ -275,24 +306,25 @@
 
 {% if key == "timeline" and timeline %}
 {% set week_detail = timeline.phases and timeline.phases[0].output is defined %}
+{% set has_exit = timeline.phases and timeline.phases[0].exit_criterion is defined %}
 <div id="sec-timeline" class="section page-break">
   <h2>Timeline</h2>
   {% if timeline.phases %}
   {% if week_detail %}
   <table>
-    <thead><tr><th>Week</th><th>Scope</th><th>Modules Used</th><th>Output</th></tr></thead>
+    <thead><tr><th>Week</th><th>Scope</th><th>Modules Used</th><th>Output</th>{% if has_exit %}<th>Exit Criterion</th>{% endif %}</tr></thead>
     <tbody>
     {% for phase in timeline.phases %}
-    <tr><td>{{ phase.week_range or (phase.duration_weeks ~ " weeks" if phase.duration_weeks else "") }}</td><td>{{ phase.scope or "" }}</td><td>{{ phase.modules_used|join(", ") if phase.modules_used else "" }}</td><td>{{ phase.output or "" }}</td></tr>
+    <tr><td>{{ phase.week_range or (phase.duration_weeks ~ " weeks" if phase.duration_weeks else "") }}</td><td>{{ phase.scope or "" }}</td><td>{{ phase.modules_used|join(", ") if phase.modules_used else "" }}</td><td>{{ phase.output or "" }}</td>{% if has_exit %}<td>{{ phase.exit_criterion or "" }}</td>{% endif %}</tr>
     {% endfor %}
     </tbody>
   </table>
   {% else %}
   <table>
-    <thead><tr><th>Phase</th><th>Duration</th><th>Activities</th></tr></thead>
+    <thead><tr><th>Phase</th><th>Duration</th><th>Activities</th>{% if has_exit %}<th>Exit Criterion</th>{% endif %}</tr></thead>
     <tbody>
     {% for phase in timeline.phases %}
-    <tr><td>{{ phase.name }}</td><td>{% if phase.duration_weeks %}{{ phase.duration_weeks }} weeks{% endif %}</td><td>{{ phase.activities|join(", ") if phase.activities else "" }}</td></tr>
+    <tr><td>{{ phase.name }}</td><td>{% if phase.duration_weeks %}{{ phase.duration_weeks }} weeks{% endif %}</td><td>{{ phase.activities|join(", ") if phase.activities else "" }}</td>{% if has_exit %}<td>{{ phase.exit_criterion or "" }}</td>{% endif %}</tr>
     {% endfor %}
     </tbody>
   </table>
@@ -327,7 +359,7 @@
 {% endif %}
 
 {% if key == "pricing" and pricing %}
-{% set cur = pricing.currency or metadata.currency or "USD" %}
+{% set cur = pricing.currency or metadata.currency or "INR" %}
 <div id="sec-pricing" class="section page-break pricing-section">
   <h2>Investment</h2>
   {% if pricing.one_time_cost or pricing.monthly_cost %}
@@ -380,7 +412,7 @@
 {% endif %}
 
 {% if key == "custom_development_charges" and custom_development_charges %}
-{% set cur = (pricing.currency if pricing else None) or metadata.currency or "USD" %}
+{% set cur = (pricing.currency if pricing else None) or metadata.currency or "INR" %}
 <div id="sec-custom_development_charges" class="section">
   <h2>Custom Development Charges</h2>
   <table>
@@ -397,17 +429,38 @@
 
 {% if key == "sla" and sla %}
 <div id="sec-sla" class="section">
-  <h2>Service Level Agreement</h2>
+  <h2>Service Level Agreement &amp; AMC Framework</h2>
   {% if sla.uptime_guarantee %}<p><strong>Uptime Guarantee:</strong> {{ sla.uptime_guarantee }}</p>{% endif %}
   {% if sla.sla_tiers %}
   <table>
     <thead><tr><th>Priority</th><th>Description</th><th>Response Time</th><th>Resolution Time</th></tr></thead>
     <tbody>
     {% for tier in sla.sla_tiers %}
-    <tr><td>{{ tier.priority }}</td><td>{{ tier.description }}</td><td>{{ tier.response_time }}</td><td>{{ tier.resolution_time }}</td></tr>
+    <tr><td>{{ tier.severity or tier.priority }}</td><td>{{ tier.description }}</td><td>{{ tier.response_time }}</td><td>{{ tier.resolution_time }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
+  {% endif %}
+  {% if sla.preemptive_controls %}
+  <h3>Pre-Emptive SLA Controls</h3>
+  <ul>{% for ctrl in sla.preemptive_controls %}<li>{{ ctrl }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if sla.amc_covered or sla.amc_excluded %}
+  <h3>Annual Maintenance Contract (AMC) Scope</h3>
+  <div class="callout-grid">
+    {% if sla.amc_covered %}
+    <div>
+      <h4>Included Under AMC</h4>
+      <ul>{% for item in sla.amc_covered %}<li>{{ item }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if sla.amc_excluded %}
+    <div>
+      <h4>Excluded From AMC</h4>
+      <ul>{% for item in sla.amc_excluded %}<li>{{ item }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
   {% endif %}
   {% if sla.service_credits %}
   <h3>Service Credits</h3>
@@ -455,12 +508,15 @@
 
 {% if key == "terms" and terms %}
 <div id="sec-terms" class="section">
-  <h2>Terms &amp; Conditions</h2>
+  <h2>Terms, Governance &amp; Declaration</h2>
   {% if terms.assumptions %}<h3>Assumptions</h3><ul>{% for a in terms.assumptions %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}
   {% if terms.exclusions %}<h3>Cost Exclusions</h3><ul>{% for e in terms.exclusions %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% if terms.amc_inclusions %}<h3>AMC Inclusions</h3><ul>{% for inc in terms.amc_inclusions %}<li>{{ inc }}</li>{% endfor %}</ul>{% endif %}
+  {% if terms.amc_exclusions %}<h3>AMC Exclusions</h3><ul>{% for exc in terms.amc_exclusions %}<li>{{ exc }}</li>{% endfor %}</ul>{% endif %}
   {% if terms.confidentiality %}<h3>Confidentiality</h3><p>{{ terms.confidentiality }}</p>{% endif %}
   {% if terms.warranty %}<h3>Warranty</h3><p>{{ terms.warranty }}</p>{% endif %}
-  {% if not terms.assumptions and not terms.exclusions and not terms.confidentiality and not terms.warranty %}
+  {% if terms.declaration %}<div class="declaration-box"><strong>Bidder Declaration:</strong> {{ terms.declaration }}</div>{% endif %}
+  {% if not terms.assumptions and not terms.exclusions and not terms.amc_inclusions and not terms.confidentiality and not terms.warranty %}
   <h3>Assumptions</h3>
   <ul>
     <li>All requirements and specifications provided by the client are complete and accurate.</li>

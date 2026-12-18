@@ -8,18 +8,26 @@ Output valid JSON with these exact keys:
 
 {{
   "core_modules": [
-    {{"name": "short module name", "description": "1-2 sentences on what it does and why THIS project needs it"}}
+    {{
+      "name": "short module name",
+      "description": "2-3 consulting sentences explaining purpose, entities/APIs handled, and operational output",
+      "workflow_steps": ["Trigger/input step", "Processing/validation step", "Notification/reporting output step"]
+    }}
   ],
   "advanced_modules": [
-    {{"name": "short module name", "description": "1-2 sentences on what it does and why THIS project needs it"}}
+    {{
+      "name": "short module name",
+      "description": "2-3 consulting sentences explaining purpose, entities/APIs handled, and operational output",
+      "workflow_steps": ["Trigger/input step", "Processing/validation step", "Notification/reporting output step"]
+    }}
   ]
 }}
 
 Rules:
 - 3-8 core modules and 0-6 advanced modules.
 - Every module must be directly traceable to the project description or the core features. Do not pad.
-- Names are short noun phrases ("Car Listing Management"); descriptions must reference this project's
-  actual context (entities, workflows, roles), not generic boilerplate.
+- Names are short noun phrases ("Car Listing Management"); descriptions and workflow_steps must reference
+  this project's actual context (entities, workflows, roles, SLAs), not generic boilerplate.
 
 Project context:
 Domain tag (broad category only): {domain}

@@ -21,34 +21,36 @@ WRITER_BATCHES = [
 
 WRITER_SCHEMAS = {
     "executive_summary": {
-        "business_overview": "prose, 4-5 crisp executive sentences: client industry context, operational scale, and primary goal",
-        "problem_statement": "prose, 4-5 concise sentences: concrete operational bottlenecks in current client workflows",
-        "proposed_solution": "prose, 4-5 concrete sentences: platform vision naming the primary modules and chosen architecture",
-        "expected_roi": "prose, 3-4 sentences quoting the Business Analysis payback period, ROI percentages, and annual savings",
-        "business_value": "prose, 4-5 sentences connecting delivery milestones to long-term operational value",
-        "key_benefits": ["4-5 scannable consulting statements ('Headline — concrete capability & measurable client outcome', 2 sentences each)"],
+        "kpi_highlights": ["3-4 concise KPI cards formatted as 'Metric Value | Operational Label' drawn directly from context/RFP scale"],
+        "business_overview": "prose, 5-6 crisp executive sentences: client domain context, tender scale, and primary operational mandate",
+        "problem_statement": "prose, 4-5 concise sentences: concrete operational bottlenecks and manual delays in current workflows",
+        "proposed_solution": "prose, 5-6 concrete sentences: solution vision naming the primary modules, chosen RFP-aligned stack, and command visibility",
+        "expected_roi": "prose, 3-4 sentences quoting Business Analysis payback period, ROI percentages, and annual operational benefits",
+        "business_value": "prose, 4-5 sentences connecting delivery milestones to measurable citizen/enterprise service outcomes",
+        "key_benefits": ["5-6 scannable consulting statements ('Headline — concrete capability & measurable client outcome', 2 sentences each)"],
     },
     "client_understanding": {
-        "business_overview": "prose, 4-5 sentences analyzing the client's operating model and stakeholder needs",
+        "business_overview": "prose, 5-6 sentences analyzing the client's operating model, evaluation priorities, and stakeholder needs",
         "current_challenges": ["4-5 scannable statements describing concrete workflow gaps and operational risks (2 concise sentences each)"],
         "pain_points": ["4-5 specific pain points tied to manual processes, latency, or fragmented visibility (2 concise sentences each)"],
         "business_goals": ["4-5 target business objectives aligned with RFP deliverables and deadlines (2 concise sentences each)"],
         "opportunities": ["4-5 modernization opportunities unlocked by the proposed platform (2 concise sentences each)"],
     },
     "requirement_analysis": {
-        "functional_requirements": ["4-6 crisp requirement-to-module mappings ('Requirement Area — responsible module & verification behavior', 2 sentences each)"],
+        "functional_requirements": ["5-6 crisp numbered/named requirement-to-module mappings ('Requirement Area — responsible module & verification behavior', 2 sentences each)"],
         "non_functional_requirements": ["4-5 concrete SLA/NFR commitments (latency, availability, concurrency, auditability with metrics, 2 sentences each)"],
         "assumptions": ["3-4 explicit project delivery assumptions covering client data access and approvals (1-2 clear sentences each)"],
         "dependencies": ["3-4 external system, API, or stakeholder sign-off dependencies named directly from context (1-2 clear sentences each)"],
     },
     "proposed_solution": {
-        "overview": "prose, 4-5 sentences summarizing how the functional modules operate together cleanly end-to-end",
-        "architecture": "prose, 4-5 sentences explaining the layered architecture using only technologies listed in the Technology Stack",
-        "workflow": "prose, 4-5 sentences walking step-by-step through data ingestion, processing, alerting, and reporting",
-        "data_flow": "prose, 4-5 sentences detailing payloads, real-time queues/stores, and persistence boundaries",
-        "deployment": "prose, 4-5 sentences describing containerization, CI/CD environments, staging validation, and observability",
+        "overview": "prose, 5-6 sentences summarizing how the functional modules operate together cleanly end-to-end",
+        "architecture": "prose, 5-6 sentences explaining the layered architecture using only technologies listed in the Technology Stack",
+        "workflow": "prose, 5-6 sentences walking step-by-step through data ingestion, processing, alerting, and reporting",
+        "data_flow": "prose, 4-5 sentences detailing payloads, real-time queues/stores, degradation fallback, and persistence boundaries",
+        "operational_optimization": "prose, 4-5 sentences detailing tender-specific optimizations (API quota governance, tiered polling, field/mobile integration, or peak load cost control)",
+        "deployment": "prose, 4-5 sentences describing containerization, sovereign/cloud hosting, CI/CD environments, staging validation, and observability",
         "security": "prose, 4-5 sentences detailing transport/storage encryption, role isolation, and vulnerability scanning",
-        "scalability": "prose, 4-5 sentences describing horizontal scaling, caching, and handling peak load cleanly",
+        "scalability": "prose, 4-5 sentences describing horizontal scaling, caching, and handling growth targets cleanly",
         "future_expansion": "prose, 3-4 sentences outlining Phase 2 roadmap extensibility aligned with client growth",
     },
     "security": {
@@ -62,12 +64,15 @@ WRITER_SCHEMAS = {
     "terms": {
         "assumptions": ["4 clear commercial & operational assumptions (scope freeze, UAT sign-off windows, staging access, 1-2 sentences each)"],
         "exclusions": ["4 explicit out-of-scope commercial exclusions (third-party licenses, cloud usage pass-through, hardware, etc., 1-2 sentences each)"],
+        "amc_inclusions": ["4 explicit AMC support inclusions (L1/L2/L3 bug fixes, security patches, quarterly tuning, SLA reporting)"],
+        "amc_exclusions": ["4 explicit AMC exclusions (third-party API pass-through, hardware damage, out-of-scope CRs)"],
         "confidentiality": "prose, 4-5 sentences summarizing mutual NDA protections, IP ownership transfer, and data handling",
         "warranty": "prose, 4-5 sentences defining post-launch defect warranty duration, severity response, and AMC transition",
+        "declaration": "prose, 2-3 sentences stating formal bidder compliance attestation, validity period, and adherence to tender terms",
     },
     "conclusion": {
-        "summary": "prose, 3-4 confident executive closing sentences linking total timeline, investment, and business impact",
-        "next_steps": ["4 concrete onboarding actions ('Step — owner, timeline, and immediate deliverable', 1-2 sentences each)"],
+        "summary": "prose, 4-5 confident executive closing sentences linking total timeline, investment, and business impact",
+        "next_steps": ["4-5 concrete onboarding actions ('Step — owner, timeline, and immediate deliverable', 1-2 sentences each)"],
     },
 }
 

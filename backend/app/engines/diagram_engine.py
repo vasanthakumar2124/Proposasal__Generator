@@ -159,7 +159,9 @@ class DiagramEngine(BaseEngine):
             coords.append((x, y))
 
             name = str(mod.get("name") or mod.get("module_name") or f"Module {idx + 1}")
-            desc = str(mod.get("description") or "").strip()
+            steps = mod.get("workflow_steps") if isinstance(mod.get("workflow_steps"), list) else []
+            step_preview = " -> ".join(str(s).strip() for s in steps[:2] if str(s).strip())
+            desc = step_preview or str(mod.get("description") or "").strip()
             name_lines = self._wrap_text(name, max_chars=21, max_lines=2)
             desc_lines = self._wrap_text(desc, max_chars=25, max_lines=2) if desc else []
 
