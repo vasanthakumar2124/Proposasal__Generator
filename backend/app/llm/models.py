@@ -36,20 +36,23 @@ TASK_MODEL_MAP: dict[TaskComplexity, list[tuple[str, str]]] = {
     "complex": [("groq", "default"), ("groq", "fast"), ("nvidia", "default"), ("gemini", "default")],
 }
 
-# Provider chain for RFP extraction — Gemini (with thinking_budget=0) handles
-# large RFP contexts quickly; Groq & NVIDIA serve as fallbacks.
+# Provider chain for RFP extraction — NVIDIA Nemotron 120B fits large RFPs in
+# 128K context in ~8-14s; Groq and fast tiers serve as rapid fallbacks, with
+# Gemini kept strictly as last-resort due to 503/high-latency spikes.
 RFP_PROVIDER_CHAIN: list[tuple[str, str]] = [
-    ("gemini", "default"),
-    ("groq", "default"),
     ("nvidia", "default"),
+    ("groq", "default"),
+    ("nvidia", "fast"),
     ("groq", "fast"),
+    ("gemini", "default"),
 ]
 
-# Free-tier Gemini 3.6 Flash delivers richer, non-repetitive prose and handles full
-# grounded context without aggressive 8K TPM throttling; Groq/NVIDIA remain fallbacks.
+# Fast 120B/35B providers run first (2-14s per call); Gemini sits at the end as
+# a last-resort fallback so a slow/503 preview model never stalls generation.
 WRITER_PROVIDER_CHAIN: list[tuple[str, str]] = [
-    ("gemini", "default"),
     ("groq", "default"),
     ("nvidia", "default"),
+    ("nvidia", "fast"),
     ("groq", "fast"),
+    ("gemini", "default"),
 ]

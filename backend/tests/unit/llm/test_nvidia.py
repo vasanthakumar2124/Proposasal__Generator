@@ -89,9 +89,11 @@ class TestNvidiaIntegration:
         with pytest.raises(RuntimeError, match="no content"):
             c._call_nvidia("meta/llama-3.3-70b-instruct", "prompt", 10, 0.3)
 
-    def test_writer_provider_chain_prioritizes_gemini_with_fallbacks(self):
-        from app.llm.models import WRITER_PROVIDER_CHAIN
+    def test_writer_provider_chain_prioritizes_fast_models_with_fallbacks(self):
+        from app.llm.models import WRITER_PROVIDER_CHAIN, RFP_PROVIDER_CHAIN
 
-        assert WRITER_PROVIDER_CHAIN[0] == ("gemini", "default")
-        assert ("groq", "default") in WRITER_PROVIDER_CHAIN
-        assert ("nvidia", "default") in WRITER_PROVIDER_CHAIN
+        assert WRITER_PROVIDER_CHAIN[0][0] in ("groq", "nvidia")
+        assert WRITER_PROVIDER_CHAIN.index(("groq", "default")) < WRITER_PROVIDER_CHAIN.index(("gemini", "default"))
+        assert WRITER_PROVIDER_CHAIN.index(("nvidia", "default")) < WRITER_PROVIDER_CHAIN.index(("gemini", "default"))
+        assert RFP_PROVIDER_CHAIN[0][0] in ("groq", "nvidia")
+        assert ("gemini", "default") in WRITER_PROVIDER_CHAIN
