@@ -173,14 +173,17 @@ def _merge_engine_sections(final: dict, business_context: dict) -> None:
         if isinstance(data, dict) and data:
             final[section_key] = data
 
-    stack = (business_context.get("tech_stack_data") or {}).get("technology_stack") or {}
+    tech_data = business_context.get("tech_stack_data") or {}
+    stack = tech_data.get("technology_stack") or {}
     if isinstance(stack, dict):
         final["technology_stack"] = {
             layer: [item.get("name", str(item)) for item in techs if isinstance(item, dict)]
             for layer, techs in stack.items()
             if techs
         }
-        rationale = (business_context.get("tech_stack_data") or {}).get("rationale")
+        if isinstance(tech_data.get("alignment"), dict) and tech_data["alignment"]:
+            final["technology_stack"]["alignment"] = tech_data["alignment"]
+        rationale = tech_data.get("rationale")
         if rationale:
             final["technology_stack"]["rationale"] = rationale
 

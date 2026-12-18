@@ -1,6 +1,7 @@
 import copy
 import json
 import logging
+import re
 
 from app.engines.base_engine import BaseEngine
 from app.llm.prompts import STACK_RATIONALE_SYSTEM_PROMPT, STACK_RATIONALE_TEMPLATE
@@ -127,6 +128,18 @@ def _add_unique(bucket: list[dict], item: dict) -> None:
         bucket.append(item)
 
 
+def _remove_by_prefix(bucket: list[dict], prefixes: tuple[str, ...]) -> None:
+    bucket[:] = [
+        item for item in bucket
+        if not any(str(item.get("name", "")).lower().startswith(p) for p in prefixes)
+    ]
+
+
+def _has_token(signals: str, tokens: tuple[str, ...]) -> bool:
+    normalized = f" {re.sub(r'[,;/():]+', ' ', signals)} "
+    return any(tok in normalized for tok in tokens)
+
+
 class TechStackEngine(BaseEngine):
     name = "tech_stack"
 
@@ -137,9 +150,12 @@ class TechStackEngine(BaseEngine):
         project_type = self._resolve_project_type(context.get("project_type", "web_app"))
         template = copy.deepcopy(STACK_TEMPLATES.get(project_type, STACK_TEMPLATES["web_app"]))
         signals = self._collect_signals(context)
-        flags = self._apply_domain_overlays(template, signals)
+        mandate_flags = self._apply_rfp_mandates(template, signals, project_type)
+        overlay_flags = self._apply_domain_overlays(template, signals)
+        flags = {**mandate_flags, **overlay_flags}
 
         flat_stack = [item for items in template.values() for item in items]
+        alignment = self._build_alignment(template, flags, context)
         rationale = self._rationale(context, template, flat_stack)
 
         complexity = str((context.get("industry_data") or {}).get("complexity", "medium")).lower()
@@ -148,6 +164,7 @@ class TechStackEngine(BaseEngine):
         return {
             "technology_stack": template,
             "full_stack": flat_stack,
+            "alignment": alignment,
             "rationale": rationale,
             "architecture_pattern": arch_pattern,
             "api_style": api_style,
@@ -162,10 +179,13 @@ class TechStackEngine(BaseEngine):
     @staticmethod
     def _collect_signals(context: dict) -> str:
         parts = [
+            str(context.get("title") or ""),
             str(context.get("domain") or ""),
             str(context.get("project_type") or ""),
+            str(context.get("client_input") or ""),
             str(context.get("description") or ""),
             str(context.get("project_domain_description") or ""),
+            str(context.get("currency") or ""),
         ]
         for feat in context.get("core_features") or []:
             parts.append(feat.get("name", "") if isinstance(feat, dict) else str(feat))
@@ -173,10 +193,206 @@ class TechStackEngine(BaseEngine):
             if isinstance(mod, dict):
                 parts.append(str(mod.get("name") or ""))
                 parts.append(str(mod.get("description") or ""))
+        for req in context.get("key_requirements") or context.get("requirements_detail") or []:
+            if isinstance(req, dict):
+                parts.append(str(req.get("description") or req.get("title") or ""))
+            else:
+                parts.append(str(req))
         ind = context.get("industry_data") or {}
         parts.append(str(ind.get("industry") or ""))
         parts.extend(str(c) for c in (ind.get("compliance_requirements") or []))
         return " ".join(parts).lower()
+
+    @staticmethod
+    def _apply_rfp_mandates(template: dict, signals: str, project_type: str) -> dict[str, bool]:
+        """Adapt core layers directly to RFP-mandated or scored technologies & hosting rules."""
+        frontend = template.setdefault("frontend", [])
+        backend = template.setdefault("backend", [])
+        database = template.setdefault("database", [])
+        cloud = template.setdefault("cloud", [])
+
+        has_java = _has_token(signals, (" java ", "java/", "spring boot", "j2ee", "spring framework"))
+        has_python = _has_token(signals, (" python", "fastapi", "django"))
+        has_dotnet = _has_token(signals, (".net", "asp.net", "c#"))
+        has_node = _has_token(signals, ("node.js", "nodejs", "nestjs", "express.js"))
+        has_angular = "angular" in signals
+        has_vue = _has_token(signals, (" vue ", "vue.js", "nuxt"))
+        has_flutter = "flutter" in signals
+        has_mobile_field = any(
+            k in signals
+            for k in ("android", "ios", "patrol vehicle", "responder app", "mobile app", "field app", "driver app")
+        )
+        has_postgis = any(
+            k in signals for k in ("postgis", "gis", "geospatial", "spatial", "road segment", "junction", "corridor")
+        )
+        has_kafka = "kafka" in signals
+        has_map_api = any(
+            k in signals
+            for k in ("google maps", "tomtom", "here maps", "mapmyindia", "mappls", "distance matrix", "openstreetmap")
+        )
+        has_onprem_sovereign = any(
+            k in signals
+            for k in ("on-prem", "on-premise", "on premise", "meghraj", "nic ", "state data centre", "sdc", "police", "govt", "government")
+        ) and not any(k in signals for k in ("aws", "amazon web services", "azure", "gcp", "google cloud"))
+        has_indian_pay = any(k in signals for k in ("inr", "rupee", "₹", "rs.", "upi", "razorpay", "payu", "cashfree"))
+
+        if has_java:
+            if not has_python:
+                _remove_by_prefix(backend, ("python", "fastapi", "pydantic"))
+            backend.insert(0, {
+                "name": "Java (Spring Boot)",
+                "category": "Transactional Core API",
+                "description": "RFP-aligned enterprise JVM services with RBAC and strict transactional integrity",
+            })
+        if has_dotnet:
+            if not has_python and not has_java:
+                _remove_by_prefix(backend, ("python", "fastapi", "pydantic"))
+            backend.insert(0, {
+                "name": "ASP.NET Core (C#)",
+                "category": "Enterprise API",
+                "description": "RFP-specified .NET services and enterprise authentication integration",
+            })
+        if has_node:
+            if not has_python and not has_java and not has_dotnet:
+                _remove_by_prefix(backend, ("python", "fastapi", "pydantic"))
+            backend.insert(0, {
+                "name": "Node.js (NestJS)",
+                "category": "API Services",
+                "description": "TypeScript server runtime aligned to RFP backend standards",
+            })
+        if has_kafka:
+            _add_unique(backend, {
+                "name": "Apache Kafka",
+                "category": "Event Streaming",
+                "description": "High-throughput partitioned event bus for real-time telemetry streams",
+            })
+
+        if has_angular and project_type != "mobile_app":
+            _remove_by_prefix(frontend, ("react 19", "next.js"))
+            frontend.insert(0, {
+                "name": "Angular",
+                "category": "Framework",
+                "description": "Enterprise TypeScript SPA framework aligned with RFP frontend standards",
+            })
+        elif has_vue and project_type != "mobile_app":
+            _remove_by_prefix(frontend, ("react 19", "next.js"))
+            frontend.insert(0, {
+                "name": "Vue.js",
+                "category": "Framework",
+                "description": "Progressive reactive UI framework requested by RFP specifications",
+            })
+
+        if has_flutter or has_mobile_field:
+            mobile_bucket = template.setdefault("mobile", [])
+            if has_flutter:
+                _add_unique(mobile_bucket, {
+                    "name": "Flutter",
+                    "category": "Cross-Platform Mobile",
+                    "description": "Offline-capable Android/iOS field and responder application",
+                })
+            else:
+                _add_unique(mobile_bucket, {
+                    "name": "Android (Kotlin) / React Native",
+                    "category": "Field Responder App",
+                    "description": "GPS dispatch, offline queuing, and on-site incident confirmation app",
+                })
+
+        if has_postgis:
+            for item in database:
+                if item.get("name") == "PostgreSQL":
+                    item["name"] = "PostgreSQL + PostGIS"
+                    item["category"] = "Spatial & Relational DB"
+                    item["description"] = "ACID relational store with geospatial road-segment and junction indexing"
+
+        if "mysql" in signals:
+            _add_unique(database, {
+                "name": "MySQL / MariaDB",
+                "category": "Relational Store",
+                "description": "RFP-specified relational persistence engine",
+            })
+        if "mongodb" in signals:
+            _add_unique(database, {
+                "name": "MongoDB",
+                "category": "Document Store",
+                "description": "Flexible JSON document store for semi-structured records",
+            })
+
+        if has_map_api:
+            integrations = template.setdefault("integrations", [])
+            _add_unique(integrations, {
+                "name": "Adaptive Map & Traffic API Adapter (Google Maps / Mappls / TomTom)",
+                "category": "Geospatial Telemetry",
+                "description": "Tiered corridor polling with quota governance and fallback routing",
+            })
+
+        if has_onprem_sovereign:
+            _remove_by_prefix(cloud, ("aws", "cloudflare"))
+            _add_unique(cloud, {
+                "name": "NIC MeghRaj / State Data Centre / On-Premise",
+                "category": "Sovereign Hosting",
+                "description": "Indian data-residency compliant deployment with air-gapped or VPC isolation",
+            })
+            _add_unique(cloud, {
+                "name": "Nginx / HAProxy WAF",
+                "category": "Edge & TLS Security",
+                "description": "On-premise reverse proxy, TLS 1.3 termination, and rate limiting",
+            })
+        elif _has_token(signals, (" aws ", "amazon web services")):
+            for item in cloud:
+                if "AWS" in str(item.get("name", "")):
+                    item["name"] = "Amazon Web Services (AWS India / Mumbai)"
+        elif "azure" in signals:
+            for item in cloud:
+                if "Azure" in str(item.get("name", "")):
+                    item["name"] = "Microsoft Azure (Central India)"
+
+        if has_indian_pay and project_type in ("saas", "ecommerce"):
+            for item in backend:
+                if item.get("name") == "Stripe":
+                    item["name"] = "Razorpay / UPI"
+                    item["description"] = "INR payment gateway with UPI, NetBanking, and GST invoicing"
+
+        return {
+            "java": has_java,
+            "dotnet": has_dotnet,
+            "node": has_node,
+            "onprem_sovereign": has_onprem_sovereign,
+            "map_api": has_map_api,
+            "mobile_field": has_flutter or has_mobile_field,
+        }
+
+    @staticmethod
+    def _build_alignment(template: dict, flags: dict[str, bool], context: dict) -> dict[str, str]:
+        domain = str(context.get("domain") or context.get("project_type") or "enterprise").replace("_", " ")
+        mapping = {
+            "frontend": "Delivers responsive, role-scoped command dashboards" + (
+                " with live geospatial map overlays" if flags.get("realtime") or flags.get("map_api") else ""
+            ),
+            "backend": (
+                "Polyglot core aligned to RFP language/throughput requirements"
+                if flags.get("java") or flags.get("dotnet") or flags.get("node")
+                else f"Async API & workflow orchestration tailored for {domain} SLAs"
+            ),
+            "database": (
+                "Indexed geospatial & partitioned telemetry persistence for high-volume time-series queries"
+                if flags.get("realtime")
+                else "ACID-compliant primary store with low-latency caching"
+            ),
+            "mobile": "Enables field responders / patrol units with GPS updates and offline resilience",
+            "integrations": "Controls external map/telemetry API spend via tiered adaptive polling and failover",
+            "ai_ml": "Powers domain-specific vision analytics or retrieval workflows without bloat",
+            "cloud": (
+                "Meets Indian government/data-residency hosting & on-premise security mandates"
+                if flags.get("onprem_sovereign")
+                else "Containerized high-availability deployment with horizontal scaling"
+            ),
+            "devops": "Automates CI/CD quality gates, log traceability, and SLA uptime monitoring",
+        }
+        return {
+            layer: mapping[layer]
+            for layer, items in template.items()
+            if items and layer in mapping
+        }
 
     @staticmethod
     def _apply_domain_overlays(template: dict, signals: str) -> dict[str, bool]:

@@ -96,3 +96,57 @@ class TestTechStackEngine:
         names = {i["name"] for i in result["full_stack"]}
         assert "Gemini / OpenAI / Groq" in names
         assert "Qdrant" in names
+
+    def test_rfp_mandated_polyglot_java_postgis_onprem_and_map_apis(self):
+        result = self.engine.run({
+            "project_type": "web_app",
+            "domain": "government",
+            "description": (
+                "Tamil Nadu Police live traffic monitoring tender on State Data Centre / NIC MeghRaj. "
+                "Requires Java (Spring Boot) transactional core API, Python analytics workers, Angular UI, "
+                "PostgreSQL + PostGIS road segments, Google Maps / Mappls adaptive polling, and patrol responder Android app."
+            ),
+        })
+        backend_names = {i["name"] for i in result["technology_stack"]["backend"]}
+        frontend_names = {i["name"] for i in result["technology_stack"]["frontend"]}
+        db_names = {i["name"] for i in result["technology_stack"]["database"]}
+        cloud_names = {i["name"] for i in result["technology_stack"]["cloud"]}
+
+        assert "Java (Spring Boot)" in backend_names
+        assert "Python 3.12+" in backend_names
+        assert "Angular" in frontend_names
+        assert "React 19" not in frontend_names
+        assert "PostgreSQL + PostGIS" in db_names
+        assert "mobile" in result["technology_stack"]
+        assert "integrations" in result["technology_stack"]
+        assert "NIC MeghRaj / State Data Centre / On-Premise" in cloud_names
+        assert "Cloudflare" not in cloud_names
+        assert result["alignment"]["cloud"]
+        assert result["alignment"]["integrations"]
+
+    def test_rfp_java_only_replaces_unrequested_fastapi_and_renders_alignment(self):
+        from app.export.renderers.html_renderer import html_pdf_renderer
+
+        result = self.engine.run({
+            "project_type": "web_app",
+            "description": "Enterprise banking portal built using Java Spring Boot and Angular with MySQL.",
+        })
+        backend_names = {i["name"] for i in result["technology_stack"]["backend"]}
+        assert "Java (Spring Boot)" in backend_names
+        assert "FastAPI" not in backend_names
+        assert "MySQL / MariaDB" in {i["name"] for i in result["technology_stack"]["database"]}
+
+        html = html_pdf_renderer.render_html({
+            "title": "Banking Portal",
+            "metadata": {"proposal_title": "Banking Portal", "currency": "INR"},
+            "technology_stack": {
+                **{
+                    layer: [it["name"] for it in items]
+                    for layer, items in result["technology_stack"].items()
+                },
+                "alignment": result["alignment"],
+                "rationale": result["rationale"],
+            },
+        })
+        assert "RFP Alignment" in html
+        assert "Java (Spring Boot)" in html
