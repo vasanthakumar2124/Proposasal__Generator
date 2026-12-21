@@ -96,13 +96,12 @@ class LLMClient:
         # budget.  This limit is a final safety backstop only — it should
         # NOT be tighter than the writer's data budget + prefix, or it will
         # double-truncate and starve the model of context.
-        if config.provider in ("gemini", "cerebras"):
+        if config.provider == "gemini":
             prompt_limit = max(500, 1_000_000 - max_tokens)
+        elif config.provider in ("cerebras", "nvidia"):
+            prompt_limit = max(500, 128_000 - max_tokens)
         else:
-            # Conservative backstop: ~60% of 8K TPM = ~4800 input tokens.
-            # This is intentionally宽松 — the writer agent handles the real
-            # budget.  This only catches edge cases where the writer's local
-            # tokenizer underestimates dramatically.
+            # Conservative backstop for Groq's ~8K TPM limit.
             prompt_limit = max(500, int(8000 * 0.6))
         truncated = truncate_to_max_tokens(prompt, prompt_limit)
         char_limit = prompt_limit * 5
@@ -149,7 +148,10 @@ class LLMClient:
 
     def _call_groq(self, model: str, prompt: str, max_tokens: int, temperature: float) -> tuple[str, int, int]:
         from groq import Groq
-        client = Groq(api_key=settings.GROQ_API_KEY)
+        try:
+            client = Groq(api_key=settings.GROQ_API_KEY, timeout=35.0, max_retries=0)
+        except TypeError:
+            client = Groq(api_key=settings.GROQ_API_KEY)
         extra_body = None
         if "gpt-oss" in model:
             # Cap reasoning tokens on OSS models so completion budget goes to JSON output.
@@ -200,7 +202,12 @@ class LLMClient:
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        http_opts = types.HttpOptions(timeout=45_000) if hasattr(types, "HttpOptions") else None
+        client = (
+            genai.Client(api_key=settings.GEMINI_API_KEY, http_options=http_opts)
+            if http_opts is not None
+            else genai.Client(api_key=settings.GEMINI_API_KEY)
+        )
 
         # Gemini 3.6 Flash uses "thinking" tokens that count against
         # max_output_tokens.  Pad generously so the actual response text is
@@ -277,20 +284,34 @@ class LLMClient:
         # default 600s timeout killed writer calls mid-flight. NVIDIA is the last
         # resort in the provider chain, so the timeout is generous but bounded so
         # a single stalled call cannot blow past the frontend generation deadline.
-        client = OpenAI(
-            api_key=settings.NVIDIA_API_KEY,
-            base_url=settings.NVIDIA_BASE_URL,
-            timeout=600,
-        )
+        try:
+            client = OpenAI(
+                api_key=settings.NVIDIA_API_KEY,
+                base_url=settings.NVIDIA_BASE_URL,
+                timeout=45,
+                max_retries=0,
+            )
+        except TypeError:
+            client = OpenAI(
+                api_key=settings.NVIDIA_API_KEY,
+                base_url=settings.NVIDIA_BASE_URL,
+                timeout=45,
+            )
         last_error = None
-        for attempt in range(1, 4):
+        for attempt in range(1, 3):
             try:
-                response = client.chat.completions.create(
-                    model=model,
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
+                kwargs = {
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                }
+                low_model = model.lower()
+                if "nemotron" in low_model or "qwen" in low_model:
+                    # Disable extended chain-of-thought on NIM reasoning models so
+                    # max_tokens goes to the JSON output instead of hidden <think> tokens.
+                    kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
+                response = client.chat.completions.create(**kwargs)
                 content = response.choices[0].message.content
                 if content is None:
                     # Reasoning-class NIM models can exhaust small token budgets on
@@ -318,9 +339,9 @@ class LLMClient:
                 last_error = e
                 if not self._is_transient_nvidia(e):
                     raise
-                wait = 20 * attempt + random.uniform(0, 5)
+                wait = 2 * attempt + random.uniform(0, 1)
                 logger.warning(
-                    "NVIDIA transient failure (attempt %d/3): %s — retrying in %.0fs",
+                    "NVIDIA transient failure (attempt %d/2): %s — retrying in %.1fs",
                     attempt, e, wait,
                 )
                 time.sleep(wait)

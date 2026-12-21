@@ -31,8 +31,19 @@ def _build_about_company(state: ProposalState) -> dict:
     reqs = state.get("requirements") or {}
     rag = state.get("rag_context") or {}
     cp = state.get("company_profile") or {}
-    domain = reqs.get("domain", "custom")
-    project_type = str(reqs.get("project_type") or "software").replace("_", " ")
+    domain_raw = str(reqs.get("domain", "custom") or "custom").replace("_", " ").strip()
+    project_type_raw = str(reqs.get("project_type") or "software").replace("_", " ").strip()
+    if domain_raw.lower() == "custom" and project_type_raw.lower() == "custom":
+        solution_descriptor = "enterprise software"
+    elif domain_raw.lower() == project_type_raw.lower():
+        solution_descriptor = domain_raw
+    elif domain_raw.lower() == "custom":
+        solution_descriptor = project_type_raw
+    elif project_type_raw.lower() == "custom":
+        solution_descriptor = domain_raw
+    else:
+        solution_descriptor = f"{domain_raw} {project_type_raw}"
+    domain = domain_raw
 
     company_name = str(cp.get("company_name") or "").strip()
     tagline = str(cp.get("tagline") or "").strip()
@@ -53,12 +64,12 @@ def _build_about_company(state: ProposalState) -> dict:
     elif company_name:
         who_parts.append(
             f"{company_name} is a software delivery partner specializing in reliable, scalable "
-            f"{domain} {project_type} solutions tailored to complex operational workflows."
+            f"{solution_descriptor} solutions tailored to complex operational workflows."
         )
     else:
         who_parts.append(
             f"We are a software engineering consultancy focused on building reliable, maintainable "
-            f"{domain} {project_type} systems aligned to measurable client outcomes."
+            f"{solution_descriptor} systems aligned to measurable client outcomes."
         )
 
     who_parts.append(
@@ -86,7 +97,7 @@ def _build_about_company(state: ProposalState) -> dict:
         exp_parts.append(prefix + ", ".join(stats) + ".")
     else:
         exp_parts.append(
-            f"Our delivery team brings hands-on experience shipping {domain} platforms across "
+            f"Our delivery team brings hands-on experience shipping {solution_descriptor} platforms across "
             "discovery, architecture design, iterative implementation, security hardening, and production support. "
             "Over multiple delivery cycles we have established repeatable engineering standards for API design, "
             "role-based access control, automated testing, and zero-downtime deployment pipelines."
@@ -128,7 +139,7 @@ def _build_about_company(state: ProposalState) -> dict:
     if techs:
         why.append(f"Proven production mastery across {', '.join(techs[:4])}")
     for fallback_point in (
-        f"Dedicated senior-led {domain} delivery squad with direct stakeholder communication",
+        f"Dedicated senior-led {solution_descriptor} delivery squad with direct stakeholder communication",
         "Transparent sprint milestones, predictable fixed-scope pricing, and measurable SLAs",
         "Full source-code ownership, documentation, and structured post-launch support",
         "Security-by-design architecture with role-based access control and audit logging",

@@ -8,11 +8,19 @@ import ProposalDetail from './ProposalDetail'
 import { store } from '../store'
 import { proposalsApi } from '../api/proposals'
 import { proposalDocumentApi } from '../api/proposalDocument'
+import { proposalLifecycleApi } from '../api/v2'
 
 vi.mock('../api/proposals', () => ({
   proposalsApi: {
     get: vi.fn(),
     generate: vi.fn(),
+  },
+}))
+
+vi.mock('../api/v2', () => ({
+  proposalLifecycleApi: {
+    changeStatus: vi.fn().mockResolvedValue({ data: { status: 'review' } }),
+    setOutcome: vi.fn().mockResolvedValue({ data: { outcome: 'won' } }),
   },
 }))
 
@@ -224,5 +232,76 @@ describe('ProposalDetail retry', () => {
     renderPage('prop-draft-1')
     await user.click(await screen.findByRole('button', { name: /edit executive summary/i }))
     expect(await screen.findByRole('button', { name: /reader & collaboration/i })).toBeInTheDocument()
+  })
+
+  it('keeps action toolbar grouped cleanly with Export dropdown and select controls', async () => {
+    const user = userEvent.setup()
+    vi.mocked(proposalsApi.get).mockResolvedValue({
+      data: {
+        ...ERROR_PROPOSAL.data,
+        _id: 'prop-draft-1',
+        status: 'draft',
+        error: null,
+        sections: { executive_summary: { business_overview: 'Ready' } },
+      },
+    } as never)
+
+    renderPage('prop-draft-1')
+    const outcomeSelect = await screen.findByLabelText('Proposal outcome')
+    const statusSelect = screen.getByLabelText('Workflow status')
+
+    await user.selectOptions(outcomeSelect, 'won')
+    expect(proposalLifecycleApi.setOutcome).toHaveBeenCalledWith('prop-draft-1', 'won')
+
+    await user.selectOptions(statusSelect, 'review')
+    expect(proposalLifecycleApi.changeStatus).toHaveBeenCalledWith('prop-draft-1', 'review')
+
+    await user.click(screen.getByRole('button', { name: /export/i }))
+    expect(screen.getByRole('menuitem', { name: /pdf document/i })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /fullscreen edit/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('menuitem', { name: /word \(\.docx\)/i }))
+    expect(mockExportProposal).toHaveBeenCalledWith('prop-draft-1', 'docx', 'Food Website')
+  })
+
+  it('renders structured tables and INR formatting instead of raw JSON dumps in reader view', async () => {
+    vi.mocked(proposalsApi.get).mockResolvedValue({
+      data: {
+        ...ERROR_PROPOSAL.data,
+        _id: 'prop-draft-1',
+        status: 'draft',
+        error: null,
+        sections: {
+          pricing: {
+            currency: 'INR',
+            one_time_cost: 3796000,
+            platform_setup_cost: 2500000,
+            monthly_cost: 169440,
+            total_effort_hours: 640,
+            effort_breakdown: {
+              'Traffic Data Ingestion': { hours: 80, hourly_rate: 2025, cost: 162000 },
+            },
+          },
+          timeline: {
+            phases: [{ week_range: 'Weeks 1-3', scope: 'Discovery', modules_used: ['Ingestion'], output: 'Blueprint' }],
+          },
+          sla: {
+            uptime_guarantee: '99.9%',
+            service_credits: { 'below_99.9%': '10% monthly credit' },
+          },
+          team: [{ role: 'Project Manager', seniority: 'Senior', allocation: 'full_time' }],
+        },
+      },
+    } as never)
+
+    renderPage('prop-draft-1')
+
+    expect((await screen.findAllByText('₹37,96,000')).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Platform Architecture, Core Licensing & Environments')).toBeInTheDocument()
+    expect(screen.getByText('Weeks 1-3')).toBeInTheDocument()
+    expect(screen.getByText('Below 99.9%')).toBeInTheDocument()
+    expect(screen.getByText('Full-Time')).toBeInTheDocument()
+    expect(screen.queryByText('below_99.9%')).not.toBeInTheDocument()
+    expect(screen.queryByText('full_time')).not.toBeInTheDocument()
   })
 })

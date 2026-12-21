@@ -181,11 +181,92 @@ class ModuleEngine(BaseEngine):
         }
 
     def _generate_modules(self, context: dict) -> dict:
-        industry = (context.get("industry_data") or {}).get("industry", "custom")
-        fallback = MODULES_BY_INDUSTRY.get(industry, MODULES_BY_INDUSTRY.get("custom", {
-            "core": [{"name": "User Management", "description": "User registration, roles, permissions"}],
-            "advanced": [{"name": "Analytics Dashboard", "description": "Reports, charts, data export"}],
-        }))
+        reqs = context.get("requirements", {}) or {}
+        industry = str(
+            (context.get("industry_data") or {}).get("industry")
+            or reqs.get("domain")
+            or context.get("domain")
+            or "custom"
+        ).lower()
+        search_blob = " ".join([
+            str(reqs.get("project_name") or reqs.get("title") or context.get("project_name") or ""),
+            str(reqs.get("description") or context.get("description") or context.get("project_domain_description") or ""),
+            str(reqs.get("client_input") or context.get("client_input") or ""),
+            " ".join(str(f) for f in (reqs.get("core_features") or context.get("core_features") or [])),
+        ]).lower()
+
+        traffic_preset = {
+            "core": [
+                {
+                    "name": "Live Telemetry & Feed Ingestion",
+                    "description": "Real-time ingestion from CCTV, ANPR, GPS, and corridor sensors",
+                    "workflow_steps": ["Ingest camera & probe feeds", "Validate packet timestamps", "Publish live stream events"],
+                },
+                {
+                    "name": "Traffic State & Congestion Engine",
+                    "description": "Corridor speed aggregation, queue detection, and incident scoring",
+                    "workflow_steps": ["Compute corridor speeds", "Detect congestion spikes", "Rank incident severity"],
+                },
+                {
+                    "name": "Command Center Live Map",
+                    "description": "GIS live corridor view with camera overlays and alert triage",
+                    "workflow_steps": ["Render live GIS corridors", "Inspect camera streams", "Dispatch alert advisories"],
+                },
+                {
+                    "name": "Role-Based Access & Security",
+                    "description": "Officer/operator RBAC, SSO, and immutable audit logs",
+                    "workflow_steps": ["Authenticate control operators", "Enforce zone permissions", "Record compliance audit trail"],
+                },
+            ],
+            "advanced": [
+                {
+                    "name": "Automated SLA & Uptime Monitor",
+                    "description": "24/7 health checks, camera downtime alerts, and SLA reporting",
+                    "workflow_steps": ["Poll node health checks", "Escalate offline cameras", "Export monthly SLA logs"],
+                },
+                {
+                    "name": "Historical Analytics & Reports",
+                    "description": "Peak-hour trend forecasting and executive department exports",
+                    "workflow_steps": ["Aggregate corridor history", "Generate compliance digests", "Export tender KPI packs"],
+                },
+            ],
+        }
+        rich_custom_preset = {
+            "core": [
+                {
+                    "name": "Portal & Intake Workspace",
+                    "description": "Unified client onboarding, role-based access, and request capture",
+                    "workflow_steps": ["Authenticate authorized users", "Capture & validate inputs", "Route tasks to queue"],
+                },
+                {
+                    "name": "Core Operations Engine",
+                    "description": "Automated business workflows, validation rules, and status tracking",
+                    "workflow_steps": ["Execute domain business rules", "Track milestone SLAs", "Trigger automated alerts"],
+                },
+                {
+                    "name": "External API & Data Bridge",
+                    "description": "Resilient connectors, webhooks, and scheduled data synchronization",
+                    "workflow_steps": ["Sync external data feeds", "Transform & normalize records", "Retry failed deliveries"],
+                },
+                {
+                    "name": "Governance & Audit Trail",
+                    "description": "Encrypted data storage, compliance policies, and audit logs",
+                    "workflow_steps": ["Enforce RBAC & encryption", "Capture immutable audit events", "Verify policy compliance"],
+                },
+            ],
+            "advanced": [
+                {
+                    "name": "Executive Analytics & SLA Reports",
+                    "description": "Operational KPIs, anomaly detection, and exportable compliance reports",
+                    "workflow_steps": ["Monitor live KPI metrics", "Export scheduled reports", "Forecast capacity needs"],
+                },
+            ],
+        }
+
+        if any(k in search_blob for k in ("traffic", "corridor", "cctv", "anpr", "police", "monitor", "signal", "surveillance")):
+            fallback = traffic_preset
+        else:
+            fallback = MODULES_BY_INDUSTRY.get(industry, MODULES_BY_INDUSTRY.get("custom", rich_custom_preset))
 
         if self.llm is None:
             return fallback
@@ -213,6 +294,15 @@ class ModuleEngine(BaseEngine):
                 logger.warning("Module LLM returned no valid core modules, using lookup fallback")
                 return fallback
 
+            # Guard against tender-bidding hallucinations (e.g., turning EMD or
+            # e-tender portal rules into software modules for a monitoring app).
+            bidding_mod_words = ("earnest money", "emd ", "tender document", "contract signing", "bid submission")
+            if not any(k in search_blob for k in ("e-procurement portal", "tendering software", "bid management platform")):
+                off_topic_count = sum(1 for m in core if any(bw in m["name"].lower() for bw in bidding_mod_words))
+                if off_topic_count >= max(2, len(core) // 2):
+                    logger.warning("Module LLM produced bidding-admin modules (%d/%d); using domain preset", off_topic_count, len(core))
+                    return fallback
+
             return {"core": core[:8], "advanced": advanced[:6]}
         except Exception as e:
             logger.warning("Module LLM call failed (%s), using lookup fallback", e)
@@ -238,7 +328,20 @@ class ModuleEngine(BaseEngine):
             entry = {"name": name, "description": description}
             raw_steps = item.get("workflow_steps")
             if isinstance(raw_steps, list):
-                steps = [str(s).strip() for s in raw_steps if isinstance(s, str) and len(s.strip()) >= 5][:4]
+                import re
+                steps = []
+                for s in raw_steps:
+                    if not isinstance(s, str):
+                        continue
+                    cleaned_step = re.sub(
+                        r"^(?:trigger/input step|processing/validation step|notification/reporting(?: output)? step)\s*:\s*",
+                        "",
+                        s.strip(),
+                        flags=re.I,
+                    ).strip()
+                    if len(cleaned_step) >= 5:
+                        steps.append(cleaned_step)
+                steps = steps[:4]
                 if steps:
                     entry["workflow_steps"] = steps
             valid.append(entry)

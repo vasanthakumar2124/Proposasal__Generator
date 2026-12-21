@@ -107,6 +107,8 @@ class PricingEngine(BaseEngine):
             "pricing_tier": tier,
             "tier_label": tier.capitalize(),
             "one_time_cost": one_time,
+            "platform_setup_cost": tier_pricing["one_time"],
+            "engineering_effort_cost": base_cost,
             "monthly_cost": monthly,
             "annual_cost": one_time + monthly * 12,
             "five_year_tco": one_time + monthly * 60,

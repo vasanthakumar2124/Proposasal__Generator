@@ -31,7 +31,7 @@
   <div class="cover-meta">
     <div class="meta-row"><span class="meta-label">Prepared For</span><span class="meta-value">{{ metadata.prepared_for or metadata.client_name or "Client" }}</span></div>
     <div class="meta-row"><span class="meta-label">Prepared By</span><span class="meta-value">{{ metadata.prepared_by or metadata.company_name or "Company" }}</span></div>
-    <div class="meta-row"><span class="meta-label">Date</span><span class="meta-value">{{ metadata.date or "" }}</span></div>
+    <div class="meta-row"><span class="meta-label">Date</span><span class="meta-value">{{ (format_date(metadata.date) if format_date is defined else metadata.date) if metadata.date else "" }}</span></div>
     <div class="meta-row"><span class="meta-label">Version</span><span class="meta-value">{{ metadata.version or "1.0" }}</span></div>
     <div class="meta-row"><span class="meta-label">Proposal ID</span><span class="meta-value">{{ metadata.proposal_id or "—" }}</span></div>
   </div>
@@ -394,6 +394,12 @@
     {% for name, details in pricing.effort_breakdown.items() %}
     <tr><td>{{ name }}</td><td>{{ details.hours }}</td><td>{{ format_money(details.hourly_rate, cur, "/hr") if details.hourly_rate else "" }}</td><td>{{ format_money(details.cost, cur) }}</td></tr>
     {% endfor %}
+    {% if pricing.platform_setup_cost %}
+    <tr><td>Platform Architecture, Core Licensing &amp; Environments</td><td>—</td><td>Fixed Base</td><td>{{ format_money(pricing.platform_setup_cost, cur) }}</td></tr>
+    {% endif %}
+    {% if pricing.one_time_cost and pricing.platform_setup_cost %}
+    <tr class="total"><td><strong>Total One-Time Development Investment</strong></td><td><strong>{{ pricing.total_effort_hours }}</strong></td><td></td><td><strong>{{ format_money(pricing.one_time_cost, cur) }}</strong></td></tr>
+    {% endif %}
     </tbody>
   </table>
   {% endif %}
@@ -468,7 +474,7 @@
     <thead><tr><th>Condition</th><th>Credit</th></tr></thead>
     <tbody>
     {% for condition, credit in sla.service_credits.items() %}
-    <tr><td>{{ condition }}</td><td>{{ credit }}</td></tr>
+    <tr><td>{{ condition|replace("below_", "Below ")|replace("_", " ") }}</td><td>{{ credit }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -566,7 +572,7 @@
     <thead><tr><th>Role</th><th>Seniority</th><th>Allocation</th></tr></thead>
     <tbody>
     {% for member in team %}
-    <tr><td>{{ member.role or "" }}</td><td>{{ member.seniority or "" }}</td><td>{{ member.allocation or "" }}</td></tr>
+    <tr><td>{{ member.role or "" }}</td><td>{{ member.seniority or "" }}</td><td>{{ (member.allocation or "")|replace("_", "-")|title }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

@@ -333,6 +333,7 @@ async def preview_proposal_document(
     proposal_id: str,
     ctx: TenantContext = Depends(get_tenant_context("proposal:read")),
     svc: ProposalService = Depends(get_service(ProposalService)),
+    gen_svc: GeneratedProposalService = Depends(get_service(GeneratedProposalService)),
     org_svc: OrganizationService = Depends(get_service(OrganizationService)),
 ):
     payload = await svc.get_document(proposal_id, ctx.organization_id)
@@ -342,13 +343,59 @@ async def preview_proposal_document(
         org_branding = org.branding.model_dump() if hasattr(org, "branding") and org.branding else None
     except Exception:
         pass
+    cp = None
     try:
         cp = await CompanyProfileService().get_profile(ctx.organization_id)
-        if cp and cp.logo_url and not (org_branding or {}).get("logo_url"):
-            org_branding = {**(org_branding or {}), "logo_url": cp.logo_url}
+        if cp:
+            if cp.logo_url and not (org_branding or {}).get("logo_url"):
+                org_branding = {**(org_branding or {}), "logo_url": cp.logo_url}
+            if cp.company_name and not (org_branding or {}).get("company_name"):
+                org_branding = {**(org_branding or {}), "company_name": cp.company_name}
     except Exception:
         pass
-    render_model = build_render_model_from_payload(payload, org_branding=org_branding)
+
+    # Merge generated proposal metadata/traceability (diagrams, requirements,
+    # business_context, proposal_id, created_at) with the latest editor sections
+    # so A4 Preview matches the exported PDF identically.
+    gen = None
+    try:
+        gen = await gen_svc.get_proposal(proposal_id)
+    except Exception:
+        gen = None
+
+    if gen and gen.get("organization_id") == ctx.user.organization_id:
+        merged = dict(gen)
+        merged["sections"] = payload.get("sections") or gen.get("sections") or {}
+        if payload.get("title"):
+            merged["title"] = payload["title"]
+        if cp:
+            if not merged.get("company_logo") and cp.logo_url:
+                merged["company_logo"] = cp.logo_url
+            if not merged.get("company_name") and cp.company_name:
+                merged["company_name"] = cp.company_name
+        norm = normalize_proposal(merged)
+        doc_sections = {
+            k: v for k, v in norm.items()
+            if k not in ("metadata", "css", "toc_entries", "section_order", "_id", "organization_id", "project_id", "client_id")
+        }
+        preview_payload = {
+            **payload,
+            "sections": doc_sections,
+            "title": norm.get("metadata", {}).get("proposal_title") or payload.get("title", ""),
+        }
+        render_model = build_render_model_from_payload(preview_payload, org_branding=org_branding)
+        # Preserve richer resolved metadata (client_name, formatted date, proposal_id, currency).
+        render_meta = render_model.metadata.model_dump()
+        for mk, mv in (norm.get("metadata") or {}).items():
+            if mv and mk in render_meta and (not render_meta[mk] or render_meta[mk] in ("Client", "Company", "")):
+                setattr(render_model.metadata, mk, mv)
+        if (norm.get("metadata") or {}).get("date") and not render_model.metadata.date:
+            render_model.metadata.date = str(norm["metadata"]["date"])
+        if (norm.get("metadata") or {}).get("proposal_id") and not render_model.metadata.proposal_id:
+            render_model.metadata.proposal_id = str(norm["metadata"]["proposal_id"])
+    else:
+        render_model = build_render_model_from_payload(payload, org_branding=org_branding)
+
     html = render_preview_html(render_model)
     return HTMLResponse(content=html)
 

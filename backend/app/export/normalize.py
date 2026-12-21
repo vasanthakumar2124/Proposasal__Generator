@@ -142,6 +142,14 @@ def _encode_logo(path_or_url: str) -> str:
         return ""
 
 
+def _format_display_date(raw: Any) -> str:
+    """Format ISO/DB date strings into clean YYYY-MM-DD without time-of-day clutter."""
+    if not raw:
+        return ""
+    s = str(raw).strip()
+    return s.split("T")[0].split(" ")[0]
+
+
 def _parse_cost(value: Any) -> float:
     if isinstance(value, (int, float)):
         return float(value)
@@ -172,15 +180,17 @@ def normalize_proposal(proposal: dict) -> dict:
     )
 
     # Build metadata from raw DB document fields if not already present
+    req_client_name = (proposal.get("requirements") or {}).get("client_name") if isinstance(proposal.get("requirements"), dict) else ""
+    resolved_client = str(proposal.get("client_name") or req_client_name or "").strip()
     if "metadata" not in proposal or not proposal["metadata"]:
         proposal["metadata"] = {
             "proposal_title": proposal.get("title", "Proposal"),
             "subtitle": "",
-            "client_name": proposal.get("client_name", ""),
+            "client_name": resolved_client,
             "company_name": proposal.get("company_name") or "",
             "company_logo": _encode_logo(proposal.get("company_logo", "")),
             "proposal_id": proposal.get("proposal_id", ""),
-            "date": str(proposal.get("created_at", "")).split("T")[0],
+            "date": _format_display_date(proposal.get("created_at", "")),
             "version": str(proposal.get("version", "1.0")),
             "status": proposal.get("status", "Draft"),
             "currency": currency,
@@ -190,6 +200,12 @@ def normalize_proposal(proposal: dict) -> dict:
         proposal["metadata"].setdefault("currency", currency)
         if not proposal["metadata"].get("company_name"):
             proposal["metadata"]["company_name"] = proposal.get("company_name") or ""
+        if not proposal["metadata"].get("client_name") and resolved_client:
+            proposal["metadata"]["client_name"] = resolved_client
+        if not proposal["metadata"].get("prepared_for") and resolved_client:
+            proposal["metadata"]["prepared_for"] = resolved_client
+        if proposal["metadata"].get("date") and (" " in str(proposal["metadata"]["date"]) or "T" in str(proposal["metadata"]["date"])):
+            proposal["metadata"]["date"] = _format_display_date(proposal["metadata"]["date"])
 
     if "sections" in proposal:
         sections = proposal.pop("sections", {})
@@ -291,6 +307,8 @@ def _normalize_section_dict(proposal: dict, key: str, data: dict) -> None:
             "amc": data.get("amc") or "",
             "payment_terms": data.get("payment_terms") or "",
             "one_time_cost": data.get("one_time_cost", 0) or _parse_cost(total_cost_str),
+            "platform_setup_cost": data.get("platform_setup_cost", 0),
+            "engineering_effort_cost": data.get("engineering_effort_cost", 0),
             "monthly_cost": data.get("monthly_cost", 0) or _parse_cost(monthly_cost_str),
             "annual_cost": data.get("annual_cost", 0),
             "five_year_tco": data.get("five_year_tco", 0),

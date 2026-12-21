@@ -11,6 +11,9 @@ from typing import Optional
 
 from jinja2 import Environment, FileSystemLoader
 
+from app.config.constants import format_currency
+from app.export.normalize import normalize_proposal
+from app.export.renderers.html_renderer import HTMLPDFRenderer
 from app.schemas.render_model import ProposalRenderModel, RenderBranding
 from app.render.sanitize import sanitize_svg
 
@@ -20,6 +23,8 @@ _ENV = Environment(
     loader=FileSystemLoader(str(TEMPLATE_DIR)),
     autoescape=True,
 )
+_ENV.globals["format_money"] = format_currency
+_ENV.globals["format_date"] = HTMLPDFRenderer._human_date
 
 
 def _build_branding_css(branding: RenderBranding) -> str:
@@ -40,7 +45,7 @@ def _build_branding_css(branding: RenderBranding) -> str:
         ".cover-title { color: var(--proposal-secondary) !important; }",
         ".toc h2 { color: var(--proposal-secondary) !important; border-color: var(--proposal-primary) !important; }",
         ".toc .toc-section { color: var(--proposal-secondary) !important; }",
-        "th { background: color-mix(in srgb, var(--proposal-primary) 8%, white) !important; color: var(--proposal-secondary) !important; }",
+        "th { background: var(--proposal-secondary) !important; color: #ffffff !important; }",
         ".cta-box { background: var(--proposal-primary) !important; }",
     ]
     return "\n".join(lines)
@@ -156,9 +161,13 @@ def render_preview_html(
     from app.config.settings import settings
 
     proposal = render_model.to_proposal_dict()
+    proposal = normalize_proposal(proposal)
     proposal = _sanitize_diagrams(proposal)
 
     metadata = proposal.get("metadata", {})
+    pricing_currency = (proposal.get("pricing") or {}).get("currency") if isinstance(proposal.get("pricing"), dict) else None
+    if pricing_currency and not metadata.get("currency"):
+        metadata = {**metadata, "currency": pricing_currency}
 
     # Build TOC entries
     from app.export.renderers.common import section_order_from_rules, SECTION_LABELS
@@ -191,6 +200,7 @@ def render_preview_html(
     context = {
         "css": css,
         "metadata": metadata,
+        "watermark_uri": HTMLPDFRenderer._build_watermark_uri(str(metadata.get("company_name") or "")),
         "toc_entries": toc_entries,
         "section_order": section_order,
         "include_diagrams_appendix": include_diagrams and settings.ENABLE_DIAGRAMS_APPENDIX,

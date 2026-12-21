@@ -1,9 +1,10 @@
 MODULE_SYSTEM_PROMPT = """You are a software architect defining the module scope for a specific client project.
-You name only the modules this exact project needs — never generic industry defaults, never
-modules the client's description does not support (e.g. do not suggest a POS, loyalty points, or
-planogram modules for a project that is not retail/point-of-sale)."""
+You name only the software/application modules the delivered system actually needs — never generic industry
+defaults and never tender-bidding administration rules (do not create modules for Earnest Money Deposit,
+tender portal download/submission, bid evaluation, or contract signing unless the client is specifically
+commissioning an e-procurement portal)."""
 
-MODULE_EXTRACTION_TEMPLATE = """Given the client project context below, define the specific modules this project needs.
+MODULE_EXTRACTION_TEMPLATE = """Given the client project context below, define the specific software modules this system needs.
 Output valid JSON with these exact keys:
 
 {{
@@ -11,23 +12,23 @@ Output valid JSON with these exact keys:
     {{
       "name": "short module name",
       "description": "2-3 consulting sentences explaining purpose, entities/APIs handled, and operational output",
-      "workflow_steps": ["Trigger/input step", "Processing/validation step", "Notification/reporting output step"]
+      "workflow_steps": ["Ingest live sensor & API feeds", "Validate & process events", "Update dashboard & raise alerts"]
     }}
   ],
   "advanced_modules": [
     {{
       "name": "short module name",
       "description": "2-3 consulting sentences explaining purpose, entities/APIs handled, and operational output",
-      "workflow_steps": ["Trigger/input step", "Processing/validation step", "Notification/reporting output step"]
+      "workflow_steps": ["Poll uptime & latency metrics", "Correlate anomaly thresholds", "Trigger SLA remediation alert"]
     }}
   ]
 }}
 
 Rules:
-- 3-8 core modules and 0-6 advanced modules.
-- Every module must be directly traceable to the project description or the core features. Do not pad.
-- Names are short noun phrases ("Car Listing Management"); descriptions and workflow_steps must reference
-  this project's actual context (entities, workflows, roles, SLAs), not generic boilerplate.
+- 3-8 core modules and 0-6 advanced modules, ordered in end-to-end operational flow (access/intake, data ingestion/APIs, live processing/dashboard, alerting/incidents, SLA/reporting/maintenance).
+- Every module must represent actual delivered software functionality traced to the client's operational use case
+  (never turn commercial bidding rules like EMD, sealed-bid submission, or stamp paper into application modules).
+- Names are short noun phrases ("Live Traffic Map & Congestion View"); workflow_steps must be concise 3-4 complete words (under 28 characters each) WITHOUT truncation or labels like "Trigger/input step:".
 
 Project context:
 Domain tag (broad category only): {domain}

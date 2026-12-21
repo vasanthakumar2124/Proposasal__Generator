@@ -35,6 +35,18 @@ class HTMLPDFRenderer(BaseRenderer):
     def __init__(self):
         self.env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)))
         self.env.globals["format_money"] = format_currency
+        self.env.globals["format_date"] = self._human_date
+
+    @staticmethod
+    def _human_date(raw: str) -> str:
+        if not raw:
+            return ""
+        part = str(raw).strip().split("T")[0].split(" ")[0]
+        try:
+            from datetime import datetime
+            return datetime.strptime(part, "%Y-%m-%d").strftime("%d %b %Y").lstrip("0")
+        except ValueError:
+            return str(raw)
 
     @staticmethod
     def _build_watermark_uri(company_name: str) -> str:

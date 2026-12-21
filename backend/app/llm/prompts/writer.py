@@ -44,7 +44,7 @@ WRITER_SCHEMAS = {
     },
     "proposed_solution": {
         "overview": "prose, 5-6 sentences summarizing how the functional modules operate together cleanly end-to-end",
-        "architecture": "prose, 5-6 sentences explaining the layered architecture using only technologies listed in the Technology Stack",
+        "architecture": "prose, 5-6 sentences explaining the layered architecture naming ONLY the exact backend, frontend, database, and cloud technologies from canonical_facts / tech_stack_data",
         "workflow": "prose, 5-6 sentences walking step-by-step through data ingestion, processing, alerting, and reporting",
         "data_flow": "prose, 4-5 sentences detailing payloads, real-time queues/stores, degradation fallback, and persistence boundaries",
         "operational_optimization": "prose, 4-5 sentences detailing tender-specific optimizations (API quota governance, tiered polling, field/mobile integration, or peak load cost control)",
@@ -71,8 +71,8 @@ WRITER_SCHEMAS = {
         "declaration": "prose, 2-3 sentences stating formal bidder compliance attestation, validity period, and adherence to tender terms",
     },
     "conclusion": {
-        "summary": "prose, 4-5 confident executive closing sentences linking total timeline, investment, and business impact",
-        "next_steps": ["4-5 concrete onboarding actions ('Step — owner, timeline, and immediate deliverable', 1-2 sentences each)"],
+        "summary": "prose, 4-5 confident executive closing sentences quoting the EXACT timeline_weeks/timeline_months from canonical_facts, total investment, and business impact",
+        "next_steps": ["4-5 concrete onboarding actions aligned with timeline_weeks ('Step — owner, week range, and immediate deliverable', 1-2 sentences each)"],
     },
 }
 
@@ -91,7 +91,7 @@ Business Analysis:
 
 Rules:
 - Output ONLY the batch sections listed above. No extra top-level keys.
-- Use ONLY numbers, currencies, team sizes, timelines, and technologies from the Business Analysis.
+- Use ONLY numbers, currencies, team sizes, timelines (exact timeline_weeks / timeline_months), and technologies from canonical_facts and Business Analysis — never contradict Technology Stack (e.g. never write Node.js when FastAPI is listed) or Timeline weeks.
 - Default to Indian Rupees (₹ / INR) with Indian numbering (Lakhs/Crores or ₹XX,XX,XXX) matching the
   Business Analysis currency; never output US Dollar ($) figures when Business Analysis uses INR.
 - Never use placeholders like "TBD", "Not Specified", or "N/A".

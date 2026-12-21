@@ -1,7 +1,7 @@
 import json
 import logging
 import re
-import time
+from concurrent.futures import ThreadPoolExecutor
 
 from app.agents.base import BaseAgent
 from app.agents.context_packager import build_batch_context, maybe_split_batch
@@ -22,9 +22,8 @@ MAX_PROMPT_TOKENS = getattr(settings, "WRITER_TARGET_INPUT_TOKENS", 5000)
 # re-running the writer).
 WRITER_SECTIONS = {s for batch in WRITER_BATCHES for s in batch}
 
-# Space out the batched writer calls so they don't all land inside Groq's
-# per-minute TPM window and trigger 429 throttling.
-WRITER_BATCH_PACING_SECONDS = 4
+# Failover across fast providers eliminates artificial inter-batch sleep.
+WRITER_BATCH_PACING_SECONDS = 0
 
 # Keys of business_context the writer actually needs for grounding. Everything
 # else (diagram SVGs, template config, raw engine internals) is dropped to keep
@@ -138,31 +137,43 @@ class WriterAgent(BaseAgent):
             batch_plan = selected
 
         draft = dict(state.get("proposal_draft", {}) or {})
-        errors = []
-        for i, batch_keys in enumerate(batch_plan):
-            # Check if this batch needs to be split due to token budget.
+        work_items: list[tuple[tuple[str, ...], dict]] = []
+        for batch_keys in batch_plan:
             sub_batches = maybe_split_batch(
                 batch_keys, requirements, business_context, data_budget,
                 company_profile=company_profile,
             )
+            work_items.extend(sub_batches)
 
-            for sub_keys, context_payload in sub_batches:
-                pacing = 1 if settings.GEMINI_API_KEY else WRITER_BATCH_PACING_SECONDS
-                if i > 0 and pacing:
-                    time.sleep(pacing)
+        def _execute_item(sub_keys: tuple[str, ...], context_payload: dict) -> dict:
+            return self._run_batch(
+                sub_keys,
+                context_payload["requirements_json"],
+                context_payload["business_context_json"],
+                rubric_issues,
+                company_profile_json=context_payload.get("company_profile_json", "{}"),
+            )
 
-                result = self._run_batch(
-                    sub_keys,
-                    context_payload["requirements_json"],
-                    context_payload["business_context_json"],
-                    rubric_issues,
-                    company_profile_json=context_payload.get("company_profile_json", "{}"),
-                )
-                if "_parse_error" in result:
-                    errors.append(f"{','.join(sub_keys)}: {result['_parse_error']}")
-                    logger.error("Writer batch %s failed: %s", sub_keys, result["_parse_error"])
-                    continue
-                draft.update(result)
+        if len(work_items) <= 1:
+            results = [_execute_item(sk, cp) for sk, cp in work_items]
+        else:
+            with ThreadPoolExecutor(max_workers=min(2, len(work_items))) as pool:
+                futures = [pool.submit(_execute_item, sk, cp) for sk, cp in work_items]
+                results = []
+                for sk, fut in zip([item[0] for item in work_items], futures):
+                    try:
+                        results.append(fut.result())
+                    except Exception as exc:
+                        logger.error("Writer sub-batch %s raised error: %s", sk, exc)
+                        results.append({"_parse_error": str(exc)})
+
+        errors = []
+        for (sub_keys, _), result in zip(work_items, results):
+            if "_parse_error" in result:
+                errors.append(f"{','.join(sub_keys)}: {result['_parse_error']}")
+                logger.error("Writer batch %s failed: %s", sub_keys, result["_parse_error"])
+                continue
+            draft.update(result)
 
         if not draft and errors:
             return {
