@@ -118,14 +118,16 @@ def _select_target_deadline(deadlines: list, ref_date: date) -> tuple[date | Non
     return chosen[0], chosen[2]
 
 
-def _scale_phases(phases: list[dict], target_weeks: int) -> list[dict]:
-    """Proportionally compress phase durations to fit target_weeks (min 1w each)."""
+def _scale_phases(phases: list[dict], target_weeks: int, allow_expand: bool = False) -> list[dict]:
+    """Proportionally adjust phase durations to fit target_weeks (min 1w each)."""
     count = len(phases)
     if count == 0 or target_weeks <= 0:
         return phases
     safe_target = max(count, target_weeks)
     current_total = sum(int(p.get("duration_weeks", 1) or 1) for p in phases)
-    if current_total <= safe_target:
+    if current_total == safe_target:
+        return phases
+    if current_total < safe_target and not allow_expand:
         return phases
 
     ratio = safe_target / current_total
@@ -136,7 +138,6 @@ def _scale_phases(phases: list[dict], target_weeks: int) -> list[dict]:
         copy_p["duration_weeks"] = max(1, round(raw * ratio))
         scaled.append(copy_p)
 
-    # Trim largest compressible phases until sum matches safe_target.
     diff = sum(p["duration_weeks"] for p in scaled) - safe_target
     while diff > 0:
         candidates = sorted(
@@ -148,7 +149,24 @@ def _scale_phases(phases: list[dict], target_weeks: int) -> list[dict]:
             break
         candidates[0]["duration_weeks"] -= 1
         diff -= 1
+
+    while diff < 0 and allow_expand:
+        # Add extra weeks to development/build phases first (middle phases), else largest phase.
+        middle = scaled[1:-1] if len(scaled) > 2 else scaled
+        target_phase = max(middle, key=lambda p: p["duration_weeks"])
+        target_phase["duration_weeks"] += 1
+        diff += 1
     return scaled
+
+
+def _coerce_positive_int(value: object) -> int | None:
+    if value in (None, "", False):
+        return None
+    try:
+        n = int(round(float(str(value).replace(",", "").strip())))
+        return n if n > 0 else None
+    except (TypeError, ValueError):
+        return None
 
 
 class TimelineEngine(BaseEngine):
@@ -158,11 +176,22 @@ class TimelineEngine(BaseEngine):
         modules = (context.get("module_data") or {}).get("modules", [])
         complexity = (context.get("industry_data") or {}).get("complexity", "medium")
         constraint = str(context.get("timeline_constraint") or "normal").strip().lower()
+        project_scale = str(context.get("project_scale") or "").strip().lower()
+        explicit_weeks = _coerce_positive_int(context.get("target_duration_weeks"))
         raw_deadlines = context.get("deadlines") or context.get("rfp_deadlines") or []
         rfp_deadlines = [dict(d) for d in raw_deadlines if isinstance(d, dict)]
 
         module_count = len(modules)
-        if module_count <= 4 or complexity == "low":
+        if explicit_weeks is not None:
+            if explicit_weeks <= 12:
+                size = "small"
+            elif explicit_weeks <= 26:
+                size = "medium"
+            else:
+                size = "large"
+        elif project_scale == "lean":
+            size = "small"
+        elif module_count <= 4 or complexity == "low":
             size = "small"
         elif module_count <= 10 or complexity == "medium":
             size = "medium"
@@ -176,15 +205,19 @@ class TimelineEngine(BaseEngine):
         target_date, target_date_iso = _select_target_deadline(rfp_deadlines, ref_date)
 
         target_weeks: int | None = None
-        if target_date is not None:
+        allow_expand = False
+        if explicit_weeks is not None:
+            target_weeks = max(len(phases), explicit_weeks)
+            allow_expand = True
+        elif target_date is not None:
             weeks_available = max(len(phases), round((target_date - ref_date).days / 7))
             if weeks_available < template_weeks:
                 target_weeks = weeks_available
         elif constraint in ("urgent", "fast"):
             target_weeks = max(len(phases), round(template_weeks * 0.75))
 
-        if target_weeks is not None and target_weeks < template_weeks:
-            phases = _scale_phases(phases, target_weeks)
+        if target_weeks is not None and (target_weeks < template_weeks or allow_expand):
+            phases = _scale_phases(phases, target_weeks, allow_expand=allow_expand)
 
         self._enrich_week_details(phases, modules)
 

@@ -70,6 +70,71 @@ class SLAEngine(BaseEngine):
     def run(self, context: dict) -> dict:
         complexity = (context.get("industry_data") or {}).get("complexity", "medium")
         compliance = (context.get("industry_data") or {}).get("compliance_requirements", [])
+        project_scale = str(context.get("project_scale") or "").strip().lower()
+        pricing_tier = str((context.get("pricing_data") or {}).get("pricing_tier") or "").strip().lower()
+        is_lean = project_scale == "lean" or pricing_tier == "basic"
+
+        if is_lean and not compliance:
+            lean_tiers = [
+                {
+                    "priority": "critical",
+                    "severity": "P1 — Critical",
+                    "description": "Website down or core ordering/booking unavailable",
+                    "response_time": "2 business hours",
+                    "resolution_time": "8 business hours",
+                    "notification": "Email + Phone",
+                    "escalation": "Escalation to Tech Lead",
+                    "reporting": "Incident summary upon resolution",
+                },
+                {
+                    "priority": "high",
+                    "severity": "P2 — High",
+                    "description": "Feature degraded with manual workaround available",
+                    "response_time": "4 business hours",
+                    "resolution_time": "1 business day",
+                    "notification": "Email + Ticket",
+                    "escalation": "Assigned developer queue",
+                    "reporting": "Monthly maintenance summary",
+                },
+                {
+                    "priority": "medium",
+                    "severity": "P3 — Medium",
+                    "description": "Minor UI or content updates",
+                    "response_time": "1 business day",
+                    "resolution_time": "3 business days",
+                    "notification": "Email + Ticket",
+                    "escalation": "Scheduled sprint backlog",
+                    "reporting": "Next release notes",
+                },
+            ]
+            return {
+                "uptime_guarantee": "99.5%",
+                "service_credits": {
+                    "below_99.5%": "10% monthly credit",
+                    "below_99.0%": "25% monthly credit",
+                },
+                "sla_tiers": lean_tiers,
+                "amc_covered": [
+                    "Bug fixes and defect triage across live web modules",
+                    "Framework, runtime, and dependency security updates",
+                    "Automated daily database backups and uptime checks",
+                ],
+                "amc_excluded": [
+                    "Third-party domain, cloud hosting, SMS, or payment gateway fees",
+                    "New feature modules or major redesigns outside agreed scope",
+                ],
+                "preemptive_controls": [
+                    "Automated HTTP uptime monitoring with instant email alerts",
+                    "Automated daily database backups with 7-day point-in-time recovery",
+                ],
+                "maintenance_windows": {
+                    "standard": "Sundays 2:00 AM - 4:00 AM IST",
+                    "emergency": "Immediate with 2-hour notice for security patches",
+                    "notice_period": "3 days for scheduled maintenance",
+                },
+                "compliance_sla": False,
+                "reporting": "Monthly uptime & maintenance summary",
+            }
 
         uptime_target = "99.95%" if complexity in ("high", "very_high") else "99.9%"
         has_compliance = len(compliance) > 0

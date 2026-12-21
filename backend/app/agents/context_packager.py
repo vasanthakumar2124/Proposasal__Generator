@@ -412,6 +412,8 @@ def _extract_canonical_facts(business_context: dict) -> dict[str, Any]:
     that stays at the front of the batch context even under token truncation."""
     if not isinstance(business_context, dict) or not business_context:
         return {}
+    from app.config.constants import format_currency, resolve_currency
+
     facts: dict[str, Any] = {}
     tl = business_context.get("timeline_data") or {}
     if isinstance(tl, dict):
@@ -419,11 +421,24 @@ def _extract_canonical_facts(business_context: dict) -> dict[str, Any]:
             facts["timeline_weeks"] = tl["total_duration_weeks"]
         if tl.get("total_duration_months"):
             facts["timeline_months"] = tl["total_duration_months"]
+        if tl.get("total_duration_weeks") and tl.get("total_duration_months"):
+            facts["timeline_summary"] = f"{tl['total_duration_weeks']} weeks ({tl['total_duration_months']} months)"
     pr = business_context.get("pricing_data") or {}
     if isinstance(pr, dict):
-        for k in ("currency", "one_time_cost", "monthly_cost", "five_year_tco", "total_effort_hours"):
+        cur = resolve_currency(pr.get("currency"))
+        for k in ("currency", "one_time_cost", "monthly_cost", "annual_cost", "five_year_tco", "total_effort_hours"):
             if pr.get(k):
                 facts[k] = pr[k]
+        if pr.get("one_time_cost"):
+            facts["one_time_cost_formatted"] = format_currency(pr["one_time_cost"], cur)
+        if pr.get("monthly_cost"):
+            facts["monthly_cost_formatted"] = format_currency(pr["monthly_cost"], cur, "/month")
+        if pr.get("annual_cost"):
+            facts["annual_cost_formatted"] = format_currency(pr["annual_cost"], cur)
+        if pr.get("five_year_tco"):
+            facts["five_year_tco_formatted"] = format_currency(pr["five_year_tco"], cur)
+        if pr.get("optional_phase2_modules"):
+            facts["optional_phase2_modules"] = pr["optional_phase2_modules"]
     stack = (business_context.get("tech_stack_data") or {}).get("technology_stack") or {}
     if isinstance(stack, dict) and stack:
         facts["tech_stack"] = {

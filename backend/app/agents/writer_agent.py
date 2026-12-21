@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from app.agents.base import BaseAgent
 from app.agents.context_packager import build_batch_context, maybe_split_batch
+from app.config.constants import format_currency, resolve_currency
 from app.config.settings import settings
 from app.export.normalize import scrub_internal_jargon
 from app.llm.models import WRITER_PROVIDER_CHAIN
@@ -193,6 +194,8 @@ class WriterAgent(BaseAgent):
                 len(errors), len(batch_plan) + len(draft), "; ".join(errors),
             )
 
+        draft = _reconcile_writer_numbers(draft, business_context)
+
         return {
             **state,
             "proposal_draft": draft,
@@ -260,3 +263,57 @@ def _scrub_draft_value(val):
     if isinstance(val, dict):
         return {k: _scrub_draft_value(v) for k, v in val.items()}
     return val
+
+
+_PROSE_CURRENCY_RE = re.compile(r"(₹|INR\s*|Rs\.?\s*|\$)([\d,]+(?:\.\d+)?)", re.I)
+
+
+def _reconcile_writer_numbers(draft: dict, business_context: dict) -> dict:
+    """Fix 10x / 0.1x LLM digit-shift typos on canonical pricing totals (e.g. ₹8,47,02,000 -> ₹84,70,200)."""
+    pr = (business_context or {}).get("pricing_data") or {}
+    if not isinstance(pr, dict):
+        return draft
+    currency = resolve_currency(pr.get("currency") or settings.DEFAULT_CURRENCY)
+    canonical_values = []
+    for k in ("five_year_tco", "annual_cost", "one_time_cost", "monthly_cost"):
+        val = pr.get(k)
+        if isinstance(val, (int, float)) and val >= 1000:
+            canonical_values.append(int(round(val)))
+    if not canonical_values:
+        return draft
+
+    # Map every erroneous 10x or 0.1x figure back to its canonical formatted value
+    bad_to_good: dict[int, str] = {}
+    canonical_set = set(canonical_values)
+    for canon in canonical_values:
+        formatted = format_currency(canon, currency)
+        for bad in (canon * 10, canon // 10):
+            if bad >= 1000 and bad not in canonical_set:
+                bad_to_good[bad] = formatted
+
+    if not bad_to_good:
+        return draft
+
+    def _fix_str(text: str) -> str:
+        def _repl(match: re.Match) -> str:
+            raw_num = match.group(2).replace(",", "").strip()
+            try:
+                parsed = int(round(float(raw_num)))
+            except ValueError:
+                return match.group(0)
+            if parsed in bad_to_good:
+                return bad_to_good[parsed]
+            return match.group(0)
+
+        return _PROSE_CURRENCY_RE.sub(_repl, text)
+
+    def _walk(node):
+        if isinstance(node, str):
+            return _fix_str(node)
+        if isinstance(node, list):
+            return [_walk(x) for x in node]
+        if isinstance(node, dict):
+            return {k: _walk(v) for k, v in node.items()}
+        return node
+
+    return _walk(draft)
