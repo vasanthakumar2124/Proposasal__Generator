@@ -1,6 +1,7 @@
 import json
 import logging
 from app.engines.base_engine import BaseEngine
+from app.engines.constraint_parser import derive_project_scale
 from app.llm.prompts import MODULE_SYSTEM_PROMPT, MODULE_EXTRACTION_TEMPLATE
 
 logger = logging.getLogger("proposalcraft.engines.module")
@@ -159,6 +160,42 @@ MODULES_BY_INDUSTRY = {
             {"name": "Wealth Management", "description": "Portfolio management, advisory, robo-advisor"},
         ],
     },
+    "hospitality": {
+        "core": [
+            {
+                "name": "Menu & Catalog Management",
+                "description": "Categorized digital menu with dietary tags, pricing rules, and real-time item availability",
+                "workflow_steps": ["Load menu categories", "Apply filters & tags", "Serve live pricing"],
+            },
+            {
+                "name": "Online Ordering & Checkout",
+                "description": "Cart management, tax calculation, UPI/card payment checkout, and kitchen order tickets",
+                "workflow_steps": ["Validate cart & tax", "Process UPI payment", "Confirm kitchen order"],
+            },
+            {
+                "name": "Table Reservation Scheduler",
+                "description": "Real-time table slot checks, capacity assignment, and automated booking confirmations",
+                "workflow_steps": ["Check slot capacity", "Reserve dining table", "Send guest alert"],
+            },
+            {
+                "name": "Responsive UI, Contact & Map",
+                "description": "Mobile-first storefront, interactive location map, contact form, and admin CMS",
+                "workflow_steps": ["Render responsive UI", "Capture guest inquiry", "Display live location"],
+            },
+        ],
+        "advanced": [
+            {
+                "name": "Inventory & Stock Sync",
+                "description": "Ingredient stock deduction on confirmed orders and automatic unavailable-item flagging",
+                "workflow_steps": ["Deduct order stock", "Check threshold alerts", "Hide sold-out items"],
+            },
+            {
+                "name": "Sales Analytics & Reporting",
+                "description": "Daily sales aggregation, peak dining heatmaps, and exportable PDF performance reports",
+                "workflow_steps": ["Aggregate daily orders", "Build dining heatmaps", "Export PDF summary"],
+            },
+        ],
+    },
 }
 
 
@@ -169,18 +206,67 @@ class ModuleEngine(BaseEngine):
         self.llm = llm
 
     def run(self, context: dict) -> dict:
-        modules = self._generate_modules(context)
+        scale = self._resolve_scale(context)
+        raw_modules = self._generate_modules(context, scale=scale)
+        modules = self._scope_modules(raw_modules, context, scale=scale)
         used_llm = self.llm is not None and bool((context.get("description") or "").strip())
         all_modules = modules.get("core", []) + modules.get("advanced", [])
         return {
             "modules": all_modules,
             "core_modules": modules.get("core", []),
             "advanced_modules": modules.get("advanced", []),
+            "optional_modules": modules.get("optional", []),
             "module_count": len(all_modules),
             "module_source": "llm" if used_llm else "lookup",
+            **({"project_scale": scale} if scale else {}),
         }
 
-    def _generate_modules(self, context: dict) -> dict:
+    @staticmethod
+    def _resolve_scale(context: dict) -> str:
+        explicit = str(context.get("project_scale") or "").strip().lower()
+        if explicit in ("lean", "standard", "enterprise"):
+            return explicit
+        has_constraint = any(
+            context.get(k) not in (None, "", 0)
+            for k in ("budget_amount", "target_duration_weeks", "budget_range")
+        )
+        if not has_constraint:
+            return ""
+        reqs = context.get("requirements", {}) or {}
+        return derive_project_scale(
+            budget_amount=context.get("budget_amount"),
+            budget_currency=context.get("budget_currency") or context.get("currency"),
+            budget_range=context.get("budget_range"),
+            target_duration_weeks=context.get("target_duration_weeks"),
+            core_features=context.get("core_features") or reqs.get("core_features") or [],
+            domain=str(context.get("domain") or reqs.get("domain") or "custom"),
+        )
+
+    @staticmethod
+    def _scope_modules(modules: dict, context: dict, scale: str) -> dict:
+        core = list(modules.get("core") or [])
+        advanced = list(modules.get("advanced") or [])
+        optional = list(modules.get("optional") or [])
+        if scale == "lean":
+            budget_amt = context.get("budget_amount")
+            currency = str(context.get("budget_currency") or context.get("currency") or "INR").upper()
+            tight = (
+                (budget_amt is not None and ((currency == "INR" and budget_amt <= 400_000) or (currency == "USD" and budget_amt <= 8_000)))
+                or (context.get("target_duration_weeks") is not None and int(context["target_duration_weeks"]) <= 8)
+            )
+            max_core = 4 if tight else 5
+            overflow = core[max_core:] + advanced
+            core = core[:max_core]
+            advanced = []
+            optional = overflow[:4]
+        elif scale == "standard":
+            overflow = core[6:] + advanced[2:]
+            core = core[:6]
+            advanced = advanced[:2]
+            optional = overflow[:4]
+        return {"core": core, "advanced": advanced, "optional": optional}
+
+    def _generate_modules(self, context: dict, scale: str = "") -> dict:
         reqs = context.get("requirements", {}) or {}
         industry = str(
             (context.get("industry_data") or {}).get("industry")
@@ -265,6 +351,8 @@ class ModuleEngine(BaseEngine):
 
         if any(k in search_blob for k in ("traffic", "corridor", "cctv", "anpr", "police", "monitor", "signal", "surveillance")):
             fallback = traffic_preset
+        elif any(k in search_blob for k in ("restaurant", "cafe", "dining", "food order", "menu item", "table reservation", "hospitality")):
+            fallback = MODULES_BY_INDUSTRY["hospitality"]
         else:
             fallback = MODULES_BY_INDUSTRY.get(industry, MODULES_BY_INDUSTRY.get("custom", rich_custom_preset))
 
@@ -276,13 +364,26 @@ class ModuleEngine(BaseEngine):
             return fallback
 
         try:
+            scale_note = ""
+            if scale == "lean":
+                scale_note = (
+                    "\nScale constraint: This is a LEAN MVP project"
+                    f" (budget={context.get('budget_amount') or context.get('budget_range') or 'low'},"
+                    f" target_weeks={context.get('target_duration_weeks') or 8})."
+                    " Return ONLY 3-5 essential core_modules and 0-2 nice-to-have advanced_modules."
+                )
+            elif scale == "standard":
+                scale_note = (
+                    "\nScale constraint: This is a STANDARD mid-sized engagement."
+                    " Return 4-6 core_modules and 1-2 advanced_modules."
+                )
             prompt = f"{MODULE_SYSTEM_PROMPT}\n\n{MODULE_EXTRACTION_TEMPLATE.format(
                 domain=context.get("domain", "custom"),
                 project_type=context.get("project_type", "custom"),
                 project_domain_description=context.get("project_domain_description") or description,
                 description=description,
                 core_features=json.dumps(context.get("core_features", []))[:1500],
-            )}"
+            )}{scale_note}"
             result = self.llm.generate_json(prompt, complexity="simple", max_tokens=2048)
             if "_parse_error" in result:
                 logger.warning("Module LLM parse error, using lookup fallback")
