@@ -235,6 +235,7 @@ def parse_timeline_constraint(
     raw = str(text or "").strip()
     lowered = raw.lower()
     target_weeks: int | None = None
+    raw_month_val: float | None = None
 
     for m in _DURATION_RE.finditer(raw):
         prefix = raw[max(0, m.start() - 32) : m.start()]
@@ -248,6 +249,7 @@ def parse_timeline_constraint(
         if unit.startswith("w"):
             weeks = max(1, round(val))
         elif unit.startswith("m"):
+            raw_month_val = val
             weeks = max(1, round(val * 4))
         elif unit.startswith("d"):
             weeks = max(1, round(val / 7))
@@ -259,6 +261,7 @@ def parse_timeline_constraint(
         if 1 <= weeks <= 104:
             target_weeks = weeks
             break
+        raw_month_val = None
 
     if target_weeks is None:
         target_weeks = _weeks_from_deadlines(deadlines, reference_date)
@@ -278,6 +281,11 @@ def parse_timeline_constraint(
 
     return {
         "target_duration_weeks": target_weeks,
+        "target_duration_months": (
+            int(round(raw_month_val))
+            if (target_weeks is not None and raw_month_val is not None and float(raw_month_val).is_integer())
+            else (round(float(raw_month_val), 1) if (target_weeks is not None and raw_month_val is not None) else None)
+        ),
         "timeline_constraint": constraint,
     }
 

@@ -44,7 +44,10 @@ class ProposalContextBuilder(BaseEngine):
 
         context_with_modules = {**context_with_industry, "module_data": result["module_data"]}
         result["tech_stack_data"] = self.engines["tech_stack"].run(context_with_modules)
-        result["timeline_data"] = self.engines["timeline"].run(context_with_modules)
+        result["timeline_data"] = self.engines["timeline"].run({
+            **context_with_modules,
+            "tech_stack_data": result["tech_stack_data"],
+        })
         result["pricing_data"] = self.engines["pricing"].run(context_with_modules)
 
         context_with_pricing = {

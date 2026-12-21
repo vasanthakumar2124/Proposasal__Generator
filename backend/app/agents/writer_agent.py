@@ -202,6 +202,7 @@ class WriterAgent(BaseAgent):
 
         draft = _reconcile_writer_numbers(draft, business_context)
         draft = _clean_writer_output(draft, source=source_type)
+        draft = _sanitize_grounded_prose(draft, business_context)
 
         return {
             **state,
@@ -371,3 +372,49 @@ def _clean_writer_output(draft: dict, *, source: str = "rfp") -> dict:
         return node
 
     return _scrub_manual(out)
+
+
+_REDIS_STYLE_RE = re.compile(r"\bredis[- ]style caching\b|\bredis[- ]based caching\b|\bredis cache\b", re.I)
+_SLA_CREDITS_EXCL_RE = re.compile(r"\bexcluded from sla credits\b|\bexcluded from service credits\b", re.I)
+_SUPPORT_HOURS_INVENTED_RE = re.compile(
+    r"\b(?:with|including)\s+10\s+support\s+hours\s+included\b|\b10\s+support\s+hours\s+included\b",
+    re.I,
+)
+
+
+def _sanitize_grounded_prose(proposal: dict, business_context: dict | None = None) -> dict:
+    """Enforce deterministic cross-section alignment between prose and selected engines."""
+    ctx = business_context or {}
+    tech_stack = ((ctx.get("tech_stack_data") or {}).get("technology_stack") or {})
+    selected_tech_blob = " ".join(
+        str(item.get("name", item) if isinstance(item, dict) else item).lower()
+        for items in (tech_stack.values() if isinstance(tech_stack, dict) else ())
+        for item in (items or ())
+    )
+    has_redis = "redis" in selected_tech_blob
+    sla_data = ctx.get("sla_data") or {}
+    has_credits = bool(isinstance(sla_data, dict) and sla_data.get("service_credits"))
+    support_plan = ((ctx.get("support_data") or {}).get("recommended_plan") or {})
+    support_hours = str(support_plan.get("hours") or "").strip() if isinstance(support_plan, dict) else ""
+    pr_support_cap = (ctx.get("pricing_data") or {}).get("support_hours_included") if isinstance(ctx.get("pricing_data"), dict) else None
+
+    def _clean_text(text: str) -> str:
+        t = scrub_internal_jargon(text)
+        if not has_redis and tech_stack:
+            t = _REDIS_STYLE_RE.sub("application-level caching", t)
+        if sla_data and not has_credits:
+            t = _SLA_CREDITS_EXCL_RE.sub("outside standard support coverage", t)
+        if support_hours and pr_support_cap is None:
+            t = _SUPPORT_HOURS_INVENTED_RE.sub(f"within {support_hours} support", t)
+        return t
+
+    def _walk(node):
+        if isinstance(node, str):
+            return _clean_text(node)
+        if isinstance(node, list):
+            return [_walk(item) for item in node]
+        if isinstance(node, dict):
+            return {k: _walk(v) for k, v in node.items()}
+        return node
+
+    return _walk(proposal)

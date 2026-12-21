@@ -91,15 +91,17 @@ Business Analysis:
 
 Rules:
 - Output ONLY the batch sections listed above. No extra top-level keys.
-- Use ONLY numbers, currencies, team sizes, timelines (exact timeline_weeks / timeline_months), and technologies from canonical_facts and Business Analysis — copy pre-formatted currency strings (one_time_cost_formatted, monthly_cost_formatted, five_year_tco_formatted, timeline_summary) verbatim without rewriting digits, and never contradict Technology Stack (e.g. never write Node.js when FastAPI is listed) or Timeline weeks.
-- If optional_phase2_modules are listed in canonical_facts, frame them strictly as optional Phase 2 enhancements outside the core one-time quote.
+- Use ONLY numbers, currencies, team sizes, timelines (exact timeline_weeks / timeline_months / phase_schedules), and technologies from canonical_facts and Business Analysis — copy pre-formatted currency strings (one_time_cost_formatted, monthly_cost_formatted, five_year_tco_formatted, timeline_summary) verbatim without rewriting digits.
+- Technology strictness: describe ONLY technologies listed in canonical_facts.tech_stack; NEVER mention any technology listed in canonical_facts.excluded_technologies (for example, do not describe React Query as "Redis-style caching" and never mention Redis, MQTT, GIS, or AI/ML when absent from tech_stack).
+- Evidence grounding: do NOT invent unverified percentages (such as "reduce call/order volume by 40%" or efficiency stats) unless explicitly provided in requirements or roi_data; clearly label ROI figures as estimated business projections.
+- SLA, support & scope consistency: mention SLA service credits ONLY if canonical_facts.has_service_credits is true; quote support hours and response targets verbatim from canonical_facts.support_plan; in conclusion.next_steps use ONLY the exact week ranges from canonical_facts.phase_schedules and never invent conflicting week spans or unconfigured support-hour caps.
+- If optional_phase2_modules are listed in canonical_facts, frame them strictly as optional Phase 2 enhancements outside the core one-time quote and NEVER claim every optional module is included in the base quote.
 - Default to Indian Rupees (₹ / INR) with Indian numbering (Lakhs/Crores or ₹XX,XX,XXX) matching the
   Business Analysis currency; never output US Dollar ($) figures when Business Analysis uses INR.
 - Never use placeholders like "TBD", "Not Specified", or "N/A".
-- Ground every paragraph and bullet in a named module, RFP requirement, integration, or metric.
+- Ground every paragraph and bullet in a named module, requirement, integration, or metric.
 - Avoid repetitive phrasing across sections; keep each bullet sharp, informative, and scannable.
-- Never copy internal snake_case context keys (such as tech_stack_data, module_data, pricing_data,
-  timeline_data, roi_data, sla_data, or risk_data) into prose; use natural client-facing wording.
+- Never copy raw internal snake_case field names (such as total_effort_hours, monthly_cost, one_time_cost, five_year_tco, total_duration_weeks, tech_stack_data, module_data, pricing_data, or timeline_data) into prose; always write clean English phrases.
 {source_rules}
 {rubric_issues_section}
 

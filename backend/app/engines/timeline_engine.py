@@ -37,9 +37,9 @@ PHASE_TEMPLATES = {
             {"phase": 4, "name": "Sprint 2 - Feature Development", "duration_weeks": 4,
              "activities": ["Feature modules", "Frontend pages", "Integration", "Notifications"],
              "deliverables": ["Feature modules", "Integrated frontend"]},
-            {"phase": 5, "name": "Sprint 3 - Advanced Features", "duration_weeks": 4,
-             "activities": ["Advanced features", "Reporting", "AI/ML features", "Admin panel"],
-             "deliverables": ["Complete feature set", "Admin dashboard"]},
+            {"phase": 5, "name": "Sprint 3 - Storefront & Admin Enhancements", "duration_weeks": 4,
+             "activities": ["Secondary feature workflows", "Reporting & dashboards", "Admin & role controls", "API refinements"],
+             "deliverables": ["Complete feature set", "Admin & reporting portal"]},
             {"phase": 6, "name": "Testing, Deployment & Handover", "duration_weeks": 4,
              "activities": ["QA testing", "Performance testing", "Security audit", "Production deployment", "Documentation", "Training"],
              "deliverables": ["Test reports", "Security clearance", "User manuals", "Live system"]},
@@ -63,9 +63,9 @@ PHASE_TEMPLATES = {
             {"phase": 5, "name": "Module Development - Batch 2", "duration_weeks": 6,
              "activities": ["Advanced modules", "Reporting system", "Admin features", "Integration testing"],
              "deliverables": ["Module batch 2", "Complete feature set"]},
-            {"phase": 6, "name": "AI/ML & Advanced Features", "duration_weeks": 4,
-             "activities": ["AI model development", "ML pipeline", "Advanced analytics", "Optimization"],
-             "deliverables": ["AI/ML models", "Analytics dashboards"]},
+            {"phase": 6, "name": "Analytics, Reporting & Optimization", "duration_weeks": 4,
+             "activities": ["Operational reporting", "Workflow automation", "Performance tuning", "Security hardening"],
+             "deliverables": ["Reporting module", "Analytics dashboards"]},
             {"phase": 7, "name": "Quality Assurance", "duration_weeks": 4,
              "activities": ["System testing", "Performance testing", "Security testing", "UAT", "Bug fixes"],
              "deliverables": ["Test reports", "Performance benchmarks", "Security audit"]},
@@ -169,6 +169,24 @@ def _coerce_positive_int(value: object) -> int | None:
         return None
 
 
+_AI_SIGNAL_RE = re.compile(
+    r"(?<![a-z0-9])(?:ai|ml|llm|rag|chatbot|generative\s+ai|machine\s+learning|computer\s+vision|nlp|deep\s+learning|predictive\s+model)(?![a-z0-9])",
+    re.I,
+)
+
+
+def _has_ai_requirement(context: dict) -> bool:
+    tech_stack = (context.get("tech_stack_data") or {}).get("technology_stack") or {}
+    if isinstance(tech_stack, dict) and tech_stack.get("ai_ml"):
+        return True
+    blob = " ".join([
+        str(context.get("description") or ""),
+        str(context.get("project_domain_description") or ""),
+        " ".join(str(f) for f in (context.get("core_features") or [])),
+    ])
+    return bool(_AI_SIGNAL_RE.search(blob))
+
+
 class TimelineEngine(BaseEngine):
     name = "timeline"
 
@@ -180,6 +198,7 @@ class TimelineEngine(BaseEngine):
         explicit_weeks = _coerce_positive_int(context.get("target_duration_weeks"))
         raw_deadlines = context.get("deadlines") or context.get("rfp_deadlines") or []
         rfp_deadlines = [dict(d) for d in raw_deadlines if isinstance(d, dict)]
+        has_ai = _has_ai_requirement(context)
 
         module_count = len(modules)
         if explicit_weeks is not None:
@@ -199,6 +218,13 @@ class TimelineEngine(BaseEngine):
             size = "large"
 
         phases = deepcopy(PHASE_TEMPLATES[size]["phases"])
+        if has_ai and size in ("medium", "large"):
+            for p in phases:
+                if (size == "medium" and p.get("phase") == 5) or (size == "large" and p.get("phase") == 6):
+                    p["name"] = "AI/ML & Advanced Capabilities"
+                    p["activities"] = ["AI/ML model integration", "Prompt/pipeline evaluation", "Admin & reporting", "Optimization"]
+                    p["deliverables"] = ["AI/ML workflows", "Analytics dashboards"]
+
         template_weeks = sum(p["duration_weeks"] for p in phases)
 
         ref_date = _resolve_reference_date(context)
@@ -219,10 +245,24 @@ class TimelineEngine(BaseEngine):
         if target_weeks is not None and (target_weeks < template_weeks or allow_expand):
             phases = _scale_phases(phases, target_weeks, allow_expand=allow_expand)
 
-        self._enrich_week_details(phases, modules)
+        self._enrich_week_details(phases, modules, has_ai=has_ai)
 
         total_weeks = sum(p["duration_weeks"] for p in phases)
-        total_months = round(total_weeks / 4.33, 1)
+        explicit_months = context.get("target_duration_months")
+        if explicit_months is not None:
+            try:
+                m_val = float(explicit_months)
+                if m_val > 0 and round(m_val * 4) == total_weeks:
+                    total_months: int | float = int(round(m_val)) if m_val.is_integer() else round(m_val, 1)
+                else:
+                    total_months = round(total_weeks / 4.33, 1)
+            except (TypeError, ValueError):
+                total_months = round(total_weeks / 4.33, 1)
+        elif not target_date and context.get("description") and re.search(rf"\b{round(total_weeks / 4, 1):g}\s*months?\b", str(context.get("description") or ""), re.I):
+            raw_months = total_weeks / 4.0
+            total_months = int(round(raw_months)) if raw_months.is_integer() else round(raw_months, 1)
+        else:
+            total_months = round(total_weeks / 4.33, 1)
 
         result = {
             "project_size": size,
@@ -245,8 +285,8 @@ class TimelineEngine(BaseEngine):
         return result
 
     @staticmethod
-    def _enrich_week_details(phases: list[dict], modules: list) -> None:
-        """Populate Quibo-style Week / Scope / Modules Used / Output fields per phase."""
+    def _enrich_week_details(phases: list[dict], modules: list, *, has_ai: bool = False) -> None:
+        """Populate clean Week / Scope / Modules Used / Output fields per phase aligned to actual modules."""
         module_names = [
             str(m.get("name") or m.get("module_name") or m).strip()
             for m in (modules or [])
@@ -261,6 +301,8 @@ class TimelineEngine(BaseEngine):
             cursor_week = end_week + 1
 
             activities = [str(a).strip() for a in (phase.get("activities") or []) if str(a).strip()]
+            if not has_ai:
+                activities = [a for a in activities if "ai/" not in a.lower() and "ai " not in a.lower() and "ml " not in a.lower()]
             deliverables = [str(d).strip() for d in (phase.get("deliverables") or []) if str(d).strip()]
             phase_name = str(phase.get("name") or f"Phase {idx + 1}").strip()
 
@@ -275,8 +317,14 @@ class TimelineEngine(BaseEngine):
             else:
                 assigned = ["Core Platform"]
 
+            phase["activities"] = activities or [f"{phase_name} delivery tasks"]
             phase["week_range"] = week_range
-            phase["scope"] = f"{phase_name}: {', '.join(activities[:3])}" if activities else phase_name
+            if 1 <= idx <= total_phases - 2 and module_names and assigned:
+                module_summary = ", ".join(assigned[:2])
+                act_summary = ", ".join(phase["activities"][:2])
+                phase["scope"] = f"{phase_name}: {module_summary} ({act_summary})" if act_summary else f"{phase_name}: {module_summary}"
+            else:
+                phase["scope"] = f"{phase_name}: {', '.join(phase['activities'][:3])}"
             phase["modules_used"] = assigned
             phase["output"] = ", ".join(deliverables[:3]) if deliverables else f"{phase_name} sign-off"
             phase["exit_criterion"] = (

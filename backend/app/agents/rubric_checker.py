@@ -70,6 +70,7 @@ class RubricCheckResult:
         self.density_issues: list[str] = []
         self.genericness_issues: list[str] = []
         self.leak_issues: list[str] = []
+        self.consistency_issues: list[str] = []
         self.passed: bool = True
 
     def fail(self) -> bool:
@@ -96,6 +97,8 @@ class RubricCheckResult:
             issues.append(f"generic_issues={self.genericness_issues}")
         if self.leak_issues:
             issues.append(f"leak_issues={self.leak_issues}")
+        if self.consistency_issues:
+            issues.append(f"consistency_issues={self.consistency_issues}")
         return f"RubricCheckResult(passed={self.passed}, {'; '.join(issues)})" if issues else f"RubricCheckResult(passed={self.passed})"
 
 
@@ -251,6 +254,96 @@ def check_client_leak(document: dict, leak_markers: list[str]) -> list[str]:
     return flagged
 
 
+_INTERNAL_JARGON_CHECK_RE = re.compile(
+    r"\b(?:total_effort_hours|monthly_cost|one_time_cost|five_year_tco|total_duration_weeks|"
+    r"tech_stack_data|module_data|pricing_data|timeline_data|sla_data|roi_data)\b",
+    re.I,
+)
+_EXCLUDED_TECH_PROSE_PATTERNS: tuple[tuple[str, re.Pattern], ...] = (
+    ("Redis", re.compile(r"\bredis\b", re.I)),
+    ("MQTT", re.compile(r"\bmqtt\b", re.I)),
+    ("TimescaleDB", re.compile(r"\btimescaledb\b", re.I)),
+    ("PostGIS", re.compile(r"\bpostgis\b", re.I)),
+    ("Mapbox", re.compile(r"\bmapbox\b", re.I)),
+    ("Leaflet", re.compile(r"\bleaflet\b", re.I)),
+)
+_WEEK_SPAN_RE = re.compile(r"\bWeeks?\s+\d+\s*[–-]\s*(\d+)\b", re.I)
+
+
+def check_cross_section_consistency(document: dict, engine_context: dict | None = None) -> list[str]:
+    """Validate that narrative sections match engine outputs on tech stack, SLA credits,
+    internal field scrubbing, support terms, module scope, and timeline week bounds."""
+    sections = document.get("sections", document)
+    ctx = engine_context or {}
+    issues: list[str] = []
+
+    narrative_keys = (
+        "executive_summary",
+        "client_understanding",
+        "proposed_solution",
+        "requirement_analysis",
+        "security",
+        "terms",
+        "conclusion",
+    )
+
+    for sec_name in narrative_keys:
+        sec_data = sections.get(sec_name)
+        if not sec_data:
+            continue
+        text = _section_to_text(sec_data)
+        if not text:
+            continue
+        jargon_match = _INTERNAL_JARGON_CHECK_RE.search(text)
+        if jargon_match:
+            issues.append(f"{sec_name}: raw internal field '{jargon_match.group(0)}' leaked in prose")
+
+    tech_stack = ((ctx.get("tech_stack_data") or {}).get("technology_stack") or {})
+    if isinstance(tech_stack, dict) and tech_stack:
+        selected_lower = " ".join(
+            str(item.get("name", item) if isinstance(item, dict) else item).lower()
+            for items in tech_stack.values()
+            for item in (items or ())
+        )
+        for sec_name in ("executive_summary", "proposed_solution", "security"):
+            sec_data = sections.get(sec_name)
+            if not sec_data:
+                continue
+            text = _section_to_text(sec_data)
+            for label, pat in _EXCLUDED_TECH_PROSE_PATTERNS:
+                if label.lower() not in selected_lower and pat.search(text):
+                    issues.append(f"{sec_name}: mentions excluded technology '{label}'")
+
+    sla_data = ctx.get("sla_data") or {}
+    if isinstance(sla_data, dict) and sla_data and not sla_data.get("service_credits"):
+        for sec_name in ("terms", "sla", "executive_summary"):
+            sec_data = sections.get(sec_name)
+            if not sec_data:
+                continue
+            text = _section_to_text(sec_data).lower()
+            if "sla credits" in text or "service credits" in text:
+                issues.append(f"{sec_name}: references SLA service credits not present in agreed SLA")
+
+    tl_weeks = (ctx.get("timeline_data") or {}).get("total_duration_weeks")
+    if isinstance(tl_weeks, (int, float)) and tl_weeks > 0:
+        conc = sections.get("conclusion")
+        if conc:
+            conc_text = _section_to_text(conc)
+            for m in _WEEK_SPAN_RE.finditer(conc_text):
+                end_wk = int(m.group(1))
+                if end_wk > int(tl_weeks):
+                    issues.append(f"conclusion: step ends at Week {end_wk} beyond timeline ({int(tl_weeks)} weeks)")
+
+    opt_mods = (ctx.get("pricing_data") or {}).get("optional_phase2_modules") or (ctx.get("module_data") or {}).get("optional_modules") or []
+    if opt_mods:
+        conc = sections.get("conclusion")
+        conc_text = _section_to_text(conc).lower() if conc else ""
+        if "all requested modules are included" in conc_text or "all modules are included in the base quote" in conc_text:
+            issues.append("conclusion: claims all modules are included despite optional Phase 2 deferrals")
+
+    return issues
+
+
 def check_proposal(
     document: dict,
     engine_context: dict | None = None,
@@ -294,6 +387,11 @@ def check_proposal(
         if leak_issues:
             result.leak_issues = leak_issues
             result.fail()
+
+    consistency_issues = check_cross_section_consistency(document, engine_context)
+    if consistency_issues:
+        result.consistency_issues = consistency_issues
+        result.fail()
 
     return result
 

@@ -386,20 +386,27 @@ class TechStackEngine(BaseEngine):
 
     @staticmethod
     def _build_alignment(template: dict, flags: dict[str, bool], context: dict, *, is_lean: bool = False) -> dict[str, str]:
-        domain = str(context.get("domain") or context.get("project_type") or "project").replace("_", " ")
+        raw_domain = str(context.get("domain") or "").strip().lower()
+        if raw_domain in ("", "custom", "other", "web", "web_app"):
+            domain_phrase = "application"
+            ops_phrase = "core business"
+        else:
+            domain_clean = raw_domain.replace("_", " ")
+            domain_phrase = domain_clean
+            ops_phrase = domain_clean
         has_redis = any("redis" in str(i.get("name", "")).lower() for i in (template.get("database") or []))
         mapping = {
             "frontend": (
                 "Delivers responsive, role-scoped command dashboards"
                 if (flags.get("realtime") or flags.get("map_api") or not is_lean)
-                else f"Delivers responsive, role-scoped web workflows tailored for {domain}"
+                else f"Delivers responsive, role-scoped web workflows tailored for {domain_phrase} journeys"
             ) + (
                 " with live geospatial map overlays" if flags.get("realtime") or flags.get("map_api") else ""
             ),
             "backend": (
                 "Polyglot core aligned to technical language/throughput requirements"
                 if flags.get("java") or flags.get("dotnet") or flags.get("node")
-                else f"Async API & workflow orchestration tailored for {domain} operations"
+                else f"Async API & workflow orchestration tailored for {ops_phrase} operations"
             ),
             "database": (
                 "Indexed geospatial & partitioned telemetry persistence for high-volume time-series queries"

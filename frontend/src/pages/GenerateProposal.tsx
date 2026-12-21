@@ -26,6 +26,7 @@ const DOMAINS = [
   { value: 'logistics', label: 'Logistics' },
   { value: 'realestate', label: 'Real Estate' },
   { value: 'saas', label: 'SaaS' },
+  { value: 'hospitality', label: 'Hospitality / Restaurant' },
   { value: 'custom', label: 'Custom / Other' },
 ]
 
@@ -372,8 +373,22 @@ export default function GenerateProposal() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Domain" value={(reqs.domain as string) || 'custom'} />
               <Field label="Project type" value={(reqs.project_type as string) || 'web_app'} />
-              <Field label="Timeline" value={(reqs.timeline_constraint as string) || 'not stated'} />
-              <Field label="Budget" value={(reqs.budget_range as string) || 'not stated'} />
+              <Field
+                label="Timeline"
+                value={
+                  reqs.target_duration_weeks
+                    ? `${String(reqs.target_duration_weeks)} weeks (${String(reqs.timeline_constraint || 'stated')})`
+                    : (reqs.timeline_constraint as string) || 'not stated'
+                }
+              />
+              <Field
+                label="Budget"
+                value={
+                  reqs.budget_amount
+                    ? `${String(reqs.budget_currency || 'INR')} ${Number(reqs.budget_amount).toLocaleString(reqs.budget_currency === 'USD' ? 'en-US' : 'en-IN')} (${String(reqs.budget_range || 'stated')})`
+                    : (reqs.budget_range as string) || 'not stated'
+                }
+              />
               <Field label="Target audience" value={(reqs.target_audience as string) || 'not stated'} />
             </div>
             <div className="space-y-1">

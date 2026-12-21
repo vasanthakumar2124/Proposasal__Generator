@@ -61,22 +61,59 @@ _INTERNAL_KEY_REPLACEMENTS = {
     "business_context_json": "the business analysis",
     "requirements_json": "the project requirements",
     "company_profile_json": "the company profile",
+    "canonical_facts": "verified project figures",
+    "total_effort_hours": "total engineering effort",
+    "monthly_cost": "monthly operating cost",
+    "monthly_cost_formatted": "monthly operating cost",
+    "one_time_cost": "one-time investment",
+    "one_time_cost_formatted": "one-time investment",
+    "five_year_tco": "five-year total cost of ownership",
+    "five_year_tco_formatted": "five-year total cost of ownership",
+    "annual_cost": "annual operating cost",
+    "annual_cost_formatted": "annual operating cost",
+    "platform_setup_cost": "platform setup cost",
+    "engineering_effort_cost": "engineering effort cost",
+    "total_duration_weeks": "project delivery timeline",
+    "total_duration_months": "delivery duration",
+    "target_duration_weeks": "target delivery timeline",
+    "timeline_weeks": "project timeline",
+    "timeline_months": "delivery duration",
+    "timeline_summary": "delivery schedule",
+    "timeline_constraint": "delivery schedule",
+    "budget_amount": "target budget",
+    "budget_range": "budget tier",
+    "budget_fit_status": "budget alignment",
+    "project_scale": "project scope",
+    "support_hours_included": "included support hours",
+    "support_window": "support hours",
+    "uptime_guarantee": "uptime target",
+    "commitment_label": "commitment level",
+    "optional_phase2_modules": "optional Phase 2 modules",
 }
 
 _INTERNAL_KEY_RE = re.compile(
-    r"\b(?:the\s+)?(" + "|".join(re.escape(k) for k in _INTERNAL_KEY_REPLACEMENTS) + r")\b",
+    r"\b(?:the\s+)?(" + "|".join(re.escape(k) for k in sorted(_INTERNAL_KEY_REPLACEMENTS, key=len, reverse=True)) + r")\b",
+    flags=re.IGNORECASE,
+)
+_GENERIC_SNAKE_SUFFIX_RE = re.compile(
+    r"\b([a-z][a-z0-9]*(?:_[a-z0-9]+)*_(?:hours|cost|weeks|months|tco|rate|count|status|json|data|tier|ratio|score))\b",
     flags=re.IGNORECASE,
 )
 
 
 def scrub_internal_jargon(text: str) -> str:
-    """Replace accidentally echoed internal schema key names with natural prose."""
+    """Replace accidentally echoed internal schema keys or snake_case field names with natural prose."""
     if not text or "_" not in text:
         return text
-    return _INTERNAL_KEY_RE.sub(
+    cleaned = _INTERNAL_KEY_RE.sub(
         lambda m: _INTERNAL_KEY_REPLACEMENTS.get(m.group(1).lower(), m.group(0)),
         text,
     )
+    cleaned = _GENERIC_SNAKE_SUFFIX_RE.sub(
+        lambda m: m.group(1).replace("_", " ").lower(),
+        cleaned,
+    )
+    return cleaned
 
 
 def _clean_unicode_only(text: str) -> str:
@@ -181,7 +218,20 @@ def normalize_proposal(proposal: dict) -> dict:
 
     # Build metadata from raw DB document fields if not already present
     req_client_name = (proposal.get("requirements") or {}).get("client_name") if isinstance(proposal.get("requirements"), dict) else ""
-    resolved_client = str(proposal.get("client_name") or req_client_name or "").strip()
+    vendor_name = str(proposal.get("company_name") or (proposal.get("metadata") or {}).get("company_name") or "").strip()
+    from app.services.generation_context_service import extract_client_name
+
+    resolved_client = extract_client_name(
+        explicit_client_name=str(
+            proposal.get("client_name")
+            or (proposal.get("metadata") or {}).get("prepared_for")
+            or req_client_name
+            or ""
+        ).strip(),
+        project_name=str(proposal.get("title") or (proposal.get("metadata") or {}).get("proposal_title") or "").strip(),
+        raw_text=str(proposal.get("client_input") or "").strip(),
+        vendor_name=vendor_name,
+    ) or "Client"
     gen_meta = proposal.get("generation_metadata") if isinstance(proposal.get("generation_metadata"), dict) else {}
     resolved_source = str(proposal.get("source") or gen_meta.get("source") or "").strip().lower()
     if "metadata" not in proposal or not proposal["metadata"]:
@@ -189,6 +239,7 @@ def normalize_proposal(proposal: dict) -> dict:
             "proposal_title": proposal.get("title", "Proposal"),
             "subtitle": "",
             "client_name": resolved_client,
+            "prepared_for": resolved_client,
             "company_name": proposal.get("company_name") or "",
             "company_logo": _encode_logo(proposal.get("company_logo", "")),
             "proposal_id": proposal.get("proposal_id", ""),
@@ -205,9 +256,11 @@ def normalize_proposal(proposal: dict) -> dict:
             proposal["metadata"]["source"] = resolved_source
         if not proposal["metadata"].get("company_name"):
             proposal["metadata"]["company_name"] = proposal.get("company_name") or ""
-        if not proposal["metadata"].get("client_name") and resolved_client:
+        cur_client = str(proposal["metadata"].get("client_name") or "").strip()
+        cur_prepared = str(proposal["metadata"].get("prepared_for") or "").strip()
+        if not cur_client or (cur_client.lower() == "client" and resolved_client != "Client"):
             proposal["metadata"]["client_name"] = resolved_client
-        if not proposal["metadata"].get("prepared_for") and resolved_client:
+        if not cur_prepared or (cur_prepared.lower() == "client" and resolved_client != "Client"):
             proposal["metadata"]["prepared_for"] = resolved_client
         if proposal["metadata"].get("date") and (" " in str(proposal["metadata"]["date"]) or "T" in str(proposal["metadata"]["date"])):
             proposal["metadata"]["date"] = _format_display_date(proposal["metadata"]["date"])

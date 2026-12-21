@@ -297,6 +297,7 @@ class GeneratedProposalService:
                     "density_issues": rubric_result.density_issues,
                     "genericness_issues": rubric_result.genericness_issues,
                     "leak_issues": rubric_result.leak_issues,
+                    "consistency_issues": rubric_result.consistency_issues,
                     "issues": (
                         rubric_result.missing_sections
                         + rubric_result.placeholder_sections
@@ -305,6 +306,7 @@ class GeneratedProposalService:
                         + rubric_result.density_issues
                         + rubric_result.genericness_issues
                         + rubric_result.leak_issues
+                        + rubric_result.consistency_issues
                     ),
                 }
                 logger.info("Rubric check result (post-graph fallback): %s", rubric_result)
@@ -312,6 +314,17 @@ class GeneratedProposalService:
                 logger.warning("Rubric check failed: %s", e, exc_info=True)
 
         title = reqs.get("project_name", "Untitled Proposal") if isinstance(reqs, dict) else "Untitled Proposal"
+
+        normalized_client_name = str((reqs or {}).get("client_name") or "").strip() if isinstance(reqs, dict) else ""
+        if client_id and not normalized_client_name:
+            try:
+                from app.services.client_service import ClientService
+
+                c_doc = await ClientService().get_client(client_id, org_id)
+                if c_doc:
+                    normalized_client_name = str(getattr(c_doc, "company_name", "") or getattr(c_doc, "name", "") or "").strip()
+            except Exception:
+                pass
 
         company_name = ((company_profile or {}).get("company_name") or "").strip()
         company_logo = ((company_profile or {}).get("logo_url") or "").strip()
@@ -327,6 +340,17 @@ class GeneratedProposalService:
         except Exception as e:
             logger.warning("Could not resolve organization branding: %s", e)
 
+        from app.services.generation_context_service import extract_client_name
+
+        resolved_client_name = extract_client_name(
+            explicit_client_name=normalized_client_name,
+            project_name=title,
+            raw_text=client_input,
+            vendor_name=company_name,
+        ) or "Client"
+        if isinstance(reqs, dict) and not reqs.get("client_name") and resolved_client_name != "Client":
+            reqs["client_name"] = resolved_client_name
+
         final_meta = _build_generation_metadata(normalized_context)
         final_meta.setdefault("source", input_source)
         final_meta["rubric_check"] = rubric_check
@@ -337,6 +361,7 @@ class GeneratedProposalService:
         doc = {
             "title": title,
             "source": input_source,
+            "client_name": resolved_client_name,
             "client_input": client_input,
             "sections": proposal_content if isinstance(proposal_content, dict) else {"content": str(proposal_content)},
             "requirements": reqs,

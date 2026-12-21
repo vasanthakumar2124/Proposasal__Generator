@@ -130,9 +130,30 @@ class RequirementAgent(BaseAgent):
             return None
 
     def _apply_parsed_constraints(self, result: dict, client_input: str) -> dict:
-        """Backfill & reconcile numeric budget, timeline, and project_scale from text."""
+        """Backfill & reconcile domain, client_name, budget, timeline, and project_scale from text."""
+        from app.services.generation_context_service import detect_domain, extract_client_name
+
         out = dict(result or {})
         out["core_features"] = parse_core_features_answer(out.get("core_features"))
+        combined_text = " ".join(
+            part
+            for part in (
+                str(client_input or ""),
+                str(out.get("project_name") or ""),
+                str(out.get("description") or ""),
+            )
+            if part
+        )
+        detected_domain = detect_domain(combined_text, out.get("domain"))
+        if detected_domain:
+            out["domain"] = detected_domain
+        if not out.get("client_name"):
+            inferred_client = extract_client_name(
+                project_name=out.get("project_name"),
+                raw_text=client_input,
+            )
+            if inferred_client:
+                out["client_name"] = inferred_client
         parsed = extract_constraints_from_text(
             client_input,
             core_features=out["core_features"],
@@ -176,6 +197,8 @@ class RequirementAgent(BaseAgent):
         llm_weeks = self._coerce_positive_int(out.get("target_duration_weeks"))
         if parsed["target_duration_weeks"] is not None:
             out["target_duration_weeks"] = parsed["target_duration_weeks"]
+            if parsed.get("target_duration_months") is not None:
+                out["target_duration_months"] = parsed["target_duration_months"]
             out["timeline_constraint"] = parsed["timeline_constraint"]
         elif llm_weeks is not None:
             out["target_duration_weeks"] = llm_weeks
