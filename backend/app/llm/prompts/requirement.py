@@ -12,12 +12,19 @@ Output valid JSON with these exact keys:
   "project_type": "web_app|mobile_app|saas_platform|ecommerce|custom",
   "description": "2-3 sentence summary",
   "core_features": ["list", "of", "key", "features"],
-  "target_audience": "who will use this",
-  "timeline_constraint": "urgent|normal|flexible",
-  "budget_range": "low|mid|high|premium",
+  "target_audience": "who will use this (or \"\" if not stated)",
+  "timeline_constraint": "urgent|normal|flexible|null — null if no timeline/deadline was stated",
+  "target_duration_weeks": "integer number of delivery weeks if stated (e.g. 2 months -> 8), else null",
+  "budget_range": "low|mid|high|premium|null — null if no budget/cost was stated",
+  "budget_amount": "integer budget amount in base currency (e.g. 3 lakhs -> 300000, $25k -> 25000) if stated, else null",
+  "budget_currency": "INR|USD|null — currency if budget or location implies it, else null",
   "technical_context": "any existing systems or tech mentioned",
   "additional_notes": "any other relevant info"
 }}
+
+Rules:
+- Never guess or invent budget or timeline values when the client did not mention them; output null.
+- Output core_features as [] if the client did not list specific features/modules.
 
 Client input:
 {client_input}

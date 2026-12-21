@@ -8,6 +8,7 @@ the extracted requirements into generation.
 import logging
 
 from app.agents.base import BaseAgent
+from app.engines.constraint_parser import extract_constraints_from_text
 from app.llm import llm_client
 from app.llm.models import RFP_PROVIDER_CHAIN
 from app.llm.prompts import RFP_SYSTEM_PROMPT, RFP_EXTRACTION_TEMPLATE
@@ -38,13 +39,21 @@ class RfpExtractionAgent(BaseAgent):
             logger.error("RFP extraction parse failed, using deterministic extraction: %s", result["_parse_error"])
             return deterministic_extract_rfp(document, fallback_title)
 
+        deadlines = result.get("deadlines") or []
+        parsed = extract_constraints_from_text(document, deadlines=deadlines)
         normalized = {
             "title": str(result.get("title") or fallback_title),
             "client_name": str(result.get("client_name") or ""),
-            "deadlines": result.get("deadlines") or [],
+            "deadlines": deadlines,
             "key_requirements": result.get("key_requirements") or [],
             "compliance_clauses": result.get("compliance_clauses") or [],
             "submission_notes": result.get("submission_notes") or [],
+            "budget_amount": result.get("budget_amount") or parsed.get("budget_amount"),
+            "budget_currency": result.get("budget_currency") or parsed.get("budget_currency"),
+            "budget_range": parsed.get("budget_range"),
+            "target_duration_weeks": result.get("target_duration_weeks") or parsed.get("target_duration_weeks"),
+            "timeline_constraint": parsed.get("timeline_constraint"),
+            "project_scale": parsed.get("project_scale"),
         }
         return normalized
 
@@ -268,6 +277,7 @@ def deterministic_extract_rfp(document: str, fallback_title: str = "Untitled RFP
             if len(submission_notes) >= 5:
                 break
 
+    parsed = extract_constraints_from_text(text, deadlines=deadlines)
     return {
         "title": title,
         "client_name": client_name,
@@ -275,6 +285,12 @@ def deterministic_extract_rfp(document: str, fallback_title: str = "Untitled RFP
         "key_requirements": key_requirements,
         "compliance_clauses": compliance_clauses,
         "submission_notes": submission_notes,
+        "budget_amount": parsed.get("budget_amount"),
+        "budget_currency": parsed.get("budget_currency"),
+        "budget_range": parsed.get("budget_range"),
+        "target_duration_weeks": parsed.get("target_duration_weeks"),
+        "timeline_constraint": parsed.get("timeline_constraint"),
+        "project_scale": parsed.get("project_scale"),
         "_fallback": True,
         "_rescue_mode": "deterministic",
     }

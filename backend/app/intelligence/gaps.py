@@ -84,8 +84,14 @@ def analyze_gaps(
 
     combined = _tokens(_gaps_text(extraction, detail) if rfp_context else "")
     categories = {r.category for r in detail}
-    has_deadlines = bool((extraction or {}).get("deadlines")) if rfp_context else bool(requirements.get("timeline_constraint"))
-    budget_stated = bool(requirements.get("budget_range")) or ("budget" in combined or "price" in combined)
+    has_deadlines = bool(
+        (extraction or {}).get("deadlines")
+        or requirements.get("target_duration_weeks")
+        or requirements.get("timeline_constraint")
+    ) if rfp_context else bool(requirements.get("target_duration_weeks") or requirements.get("timeline_constraint"))
+    budget_stated = bool(requirements.get("budget_amount") or requirements.get("budget_range")) or (
+        rfp_context and ("budget" in combined or "price" in combined or "contract value" in combined)
+    )
     security_stated = bool(categories & {"security", "compliance"}) or any(
         k in combined for k in ("hipaa", "gdpr", "soc2", "pci", "iso 27001", "encryption")
     )
@@ -109,8 +115,8 @@ def analyze_gaps(
             }
             return not present_map.get(field, True)
         present_map = {
-            "timeline": bool(requirements.get("timeline_constraint")),
-            "budget": bool(requirements.get("budget_range")),
+            "timeline": bool(requirements.get("target_duration_weeks") or requirements.get("timeline_constraint")),
+            "budget": bool(requirements.get("budget_amount") or requirements.get("budget_range")),
             "expected_users": bool(requirements.get("target_audience")),
             "deployment_model": manual_keywords,
             "support_sla": False,
@@ -203,7 +209,13 @@ def enrich_questions_with_gaps(
     questions from a single source. The question list stays bounded."""
     answers = answers or {}
     result = list(questions)
-    covered_fields = {q.field for q in result}
+    covered_fields = set()
+    for q in result:
+        covered_fields.add(q.field)
+        for canonical, aliases in ANSWER_FIELD_ALIASES.items():
+            if q.field in aliases or q.field == canonical:
+                covered_fields.add(canonical)
+                covered_fields.update(aliases)
     model_cls = type(result[0]) if result else None
     for gap in gaps:
         if not model_cls or gap.field in covered_fields or gap.status in ("dismissed", "known"):

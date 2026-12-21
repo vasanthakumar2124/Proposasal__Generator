@@ -2,6 +2,11 @@ import json
 import logging
 
 from app.agents.base import BaseAgent
+from app.engines.constraint_parser import (
+    derive_project_scale,
+    extract_constraints_from_text,
+    parse_core_features_answer,
+)
 from app.llm.prompts import (
     REQUIREMENT_SYSTEM_PROMPT,
     REQUIREMENT_EXTRACTION_TEMPLATE,
@@ -53,6 +58,7 @@ class RequirementAgent(BaseAgent):
             logger.error("Failed to parse requirements: %s", result["_parse_error"])
             return self._defaults(state, result.get("raw_response", ""))
 
+        result = self._apply_parsed_constraints(result, client_input)
         result = self._enrich_thin_input(result)
 
         return {
@@ -86,7 +92,7 @@ class RequirementAgent(BaseAgent):
             logger.error("Requirement analysis parse failed: %s", result["_parse_error"])
             return self._fallback(domain, project_type, result.get("raw_response") or client_input)
 
-        return result
+        return self._apply_parsed_constraints(result, client_input)
 
     def _fallback(
         self,
@@ -94,7 +100,7 @@ class RequirementAgent(BaseAgent):
         project_type: str | None = None,
         raw_hint: str = "",
     ) -> dict:
-        return {
+        base = {
             "project_name": "Software Project",
             "domain": domain or "custom",
             "project_domain_description": raw_hint,
@@ -102,12 +108,95 @@ class RequirementAgent(BaseAgent):
             "description": raw_hint or "Custom software development project",
             "core_features": [],
             "target_audience": "",
-            "timeline_constraint": "normal",
+            "timeline_constraint": "",
+            "target_duration_weeks": None,
             "budget_range": "",
+            "budget_amount": None,
+            "budget_currency": None,
             "technical_context": "",
             "additional_notes": "",
             "_fallback": True,
         }
+        return self._apply_parsed_constraints(base, raw_hint)
+
+    @staticmethod
+    def _coerce_positive_int(value) -> int | None:
+        if value in (None, "", False):
+            return None
+        try:
+            num = int(round(float(str(value).replace(",", "").strip())))
+            return num if num > 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    def _apply_parsed_constraints(self, result: dict, client_input: str) -> dict:
+        """Backfill & reconcile numeric budget, timeline, and project_scale from text."""
+        out = dict(result or {})
+        out["core_features"] = parse_core_features_answer(out.get("core_features"))
+        parsed = extract_constraints_from_text(
+            client_input,
+            core_features=out["core_features"],
+            domain=str(out.get("domain") or "custom"),
+        )
+
+        # Normalize null/None strings from LLM
+        for k in ("timeline_constraint", "budget_range", "target_audience", "technical_context"):
+            if out.get(k) in (None, "null", "None"):
+                out[k] = ""
+
+        # Clear ungrounded LLM guesses when client input gave no budget/timeline clue.
+        lowered = str(client_input or "").lower()
+        has_budget_cue = any(
+            tok in lowered
+            for tok in ("$", "₹", "inr", "usd", "rs.", "rs ", "lakh", "lak ", "laks", "lac", "crore", "budget", "cost", "price")
+        )
+        has_timeline_cue = any(
+            tok in lowered
+            for tok in ("urgent", "asap", "immediately", "soon", "rush", "flexible", "week", "month", "day", "deadline", "quarter", "timeline", "duration")
+        )
+
+        # Prefer explicit deterministic budget when LLM missed it or left default "mid"
+        llm_budget_amt = self._coerce_positive_int(out.get("budget_amount"))
+        if parsed["budget_amount"] is not None:
+            out["budget_amount"] = parsed["budget_amount"]
+            out["budget_currency"] = parsed["budget_currency"] or out.get("budget_currency") or "INR"
+            out["budget_range"] = parsed["budget_range"]
+        elif llm_budget_amt is not None:
+            out["budget_amount"] = llm_budget_amt
+        else:
+            out["budget_amount"] = None
+            if parsed["budget_range"]:
+                out["budget_range"] = parsed["budget_range"]
+            elif not has_budget_cue:
+                out["budget_range"] = ""
+
+        if parsed["budget_currency"] and not out.get("budget_currency"):
+            out["budget_currency"] = parsed["budget_currency"]
+
+        llm_weeks = self._coerce_positive_int(out.get("target_duration_weeks"))
+        if parsed["target_duration_weeks"] is not None:
+            out["target_duration_weeks"] = parsed["target_duration_weeks"]
+            out["timeline_constraint"] = parsed["timeline_constraint"]
+        elif llm_weeks is not None:
+            out["target_duration_weeks"] = llm_weeks
+            if not out.get("timeline_constraint"):
+                out["timeline_constraint"] = "urgent" if llm_weeks <= 10 else ("normal" if llm_weeks <= 26 else "flexible")
+        else:
+            out["target_duration_weeks"] = None
+            if parsed["timeline_constraint"]:
+                out["timeline_constraint"] = parsed["timeline_constraint"]
+            elif not has_timeline_cue:
+                out["timeline_constraint"] = ""
+
+        out["project_scale"] = derive_project_scale(
+            budget_amount=out.get("budget_amount"),
+            budget_currency=out.get("budget_currency"),
+            budget_range=out.get("budget_range"),
+            target_duration_weeks=out.get("target_duration_weeks"),
+            core_features=out["core_features"],
+            domain=str(out.get("domain") or "custom"),
+        )
+        return out
 
     def _merge_normalized(self, normalized: dict, state: dict) -> dict:
         """Merge reviewed normalized requirements into the canonical
@@ -115,14 +204,29 @@ class RequirementAgent(BaseAgent):
         the analysis pass omitted, and thin input still triggers assumption
         enrichment exactly like the extraction path."""
         base = self._defaults(state, "")["requirements"]
+        base["timeline_constraint"] = ""
+        base["budget_range"] = ""
         for key, value in normalized.items():
             if key.startswith("_") or value in (None, ""):
                 continue
             if key == "core_features":
-                if isinstance(value, list) and value:
-                    base["core_features"] = [str(f) for f in value]
+                parsed_features = parse_core_features_answer(value)
+                if parsed_features:
+                    base["core_features"] = parsed_features
                 continue
             base[key] = value
+        raw_hint = str(state.get("raw_client_input") or "")
+        if raw_hint or base.get("budget_range") or base.get("timeline_constraint"):
+            hint_text = "\n".join(
+                part
+                for part in (
+                    raw_hint,
+                    str(base.get("budget_range") or ""),
+                    str(base.get("timeline_constraint") or ""),
+                )
+                if part
+            )
+            base = self._apply_parsed_constraints(base, hint_text)
         return self._enrich_thin_input(base)
 
     def _enrich_thin_input(self, requirements: dict) -> dict:
