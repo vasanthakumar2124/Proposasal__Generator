@@ -10,6 +10,8 @@ class ProposalState(TypedDict):
     # of re-extracting, so review-approved data stays authoritative.
     normalized_requirements: Optional[dict]
     normalized_context: Optional[dict]
+    source_type: Optional[str]
+    has_verified_case_studies: Optional[bool]
     requirements: Optional[dict]
     rag_context: Optional[dict]
     business_context: Optional[dict]

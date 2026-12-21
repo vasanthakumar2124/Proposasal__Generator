@@ -439,7 +439,7 @@ def render_reportlab_pdf(context: dict) -> bytes:
         seen.add(key)
         label = SECTION_LABELS.get(key, key.replace("_", " ").title())
         story.append(Paragraph(escape(clean(label)), heading_style))
-        _render_blocks(build_section_blocks(key, val, currency=currency))
+        _render_blocks(build_section_blocks(key, val, currency=currency, source=str(meta.get("source") or "")))
         if key == "proposed_solution":
             _embed_svg("architecture_diagram_svg", "System Architecture Overview")
             _embed_svg("workflow_diagram_svg", "Solution Workflow Overview")

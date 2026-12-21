@@ -155,6 +155,10 @@ class GeneratedProposalService:
                 and len(str(normalized_requirements.get("description") or "")) < 140
             )
         )
+        input_source = (
+            (normalized_context.get("source") if isinstance(normalized_context, dict) else None)
+            or "manual"
+        )
         if needs_rfp_rescue:
             try:
                 existing_doc = await self.get_proposal(doc_id)
@@ -166,6 +170,7 @@ class GeneratedProposalService:
                     extraction = rfp_doc.get("extraction") if isinstance(rfp_doc, dict) else None
                     raw_text = str(rfp_doc.get("raw_text") or "") if isinstance(rfp_doc, dict) else ""
                     if isinstance(extraction, dict) and (extraction.get("key_requirements") or extraction.get("title") or raw_text):
+                        input_source = "rfp"
                         base_reqs = normalized_requirements if isinstance(normalized_requirements, dict) else {}
                         rescued_reqs = rfp_extraction_to_requirements(
                             extraction,
@@ -217,6 +222,7 @@ class GeneratedProposalService:
                     "proposal_footer": cp.proposal_footer,
                     "proposal_disclaimer": cp.proposal_disclaimer,
                     "hourly_rates": getattr(cp, "hourly_rates", {}) or {},
+                    "case_studies": getattr(cp, "case_studies", []) or [],
                 }
         except Exception as e:
             logger.warning("Could not load company profile: %s", e)
@@ -229,6 +235,8 @@ class GeneratedProposalService:
             "project_type": project_type,
             "normalized_requirements": normalized_requirements,
             "normalized_context": normalized_context,
+            "source_type": input_source,
+            "has_verified_case_studies": False,
             "requirements": None,
             "rag_context": None,
             "business_context": None,
@@ -320,6 +328,7 @@ class GeneratedProposalService:
             logger.warning("Could not resolve organization branding: %s", e)
 
         final_meta = _build_generation_metadata(normalized_context)
+        final_meta.setdefault("source", input_source)
         final_meta["rubric_check"] = rubric_check
         final_meta["rubric_retries"] = (
             final_state.get("rubric_retries") if isinstance(final_state, dict) else None
@@ -327,6 +336,7 @@ class GeneratedProposalService:
 
         doc = {
             "title": title,
+            "source": input_source,
             "client_input": client_input,
             "sections": proposal_content if isinstance(proposal_content, dict) else {"content": str(proposal_content)},
             "requirements": reqs,

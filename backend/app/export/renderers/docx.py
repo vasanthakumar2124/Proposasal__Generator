@@ -28,7 +28,7 @@ class DOCXRenderer(BaseRenderer):
             if not first:
                 doc.add_page_break()
             first = False
-            self._add_section(doc, title, build_section_blocks(key, data, currency=meta.get("currency", "INR")))
+            self._add_section(doc, title, build_section_blocks(key, data, currency=meta.get("currency", "INR"), source=meta.get("source", "")))
 
         path = Path(output_path).with_suffix(".docx")
         doc.save(str(path))

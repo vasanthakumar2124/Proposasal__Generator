@@ -295,7 +295,7 @@ function TechStackSection({ data }: { data: Record<string, unknown> }) {
   return (
     <div className="space-y-3">
       {rows.length > 0 && (
-        <DataTable headers={['Layer', 'Technologies', ...(alignment ? ['RFP Alignment'] : [])]} rows={rows} />
+        <DataTable headers={['Layer', 'Technologies', ...(alignment ? ['Requirement Alignment'] : [])]} rows={rows} />
       )}
       {Boolean(data.rationale) && (
         <p className="text-sm text-slate-700 leading-relaxed">
@@ -318,7 +318,7 @@ function SlaSection({ data }: { data: Record<string, unknown> }) {
     <div className="space-y-4">
       {Boolean(data.uptime_guarantee) && (
         <p className="text-sm text-slate-800">
-          <strong>Uptime Guarantee:</strong> {String(data.uptime_guarantee)}
+          <strong>Uptime {String(data.commitment_label || 'Guarantee')}:</strong> {String(data.uptime_guarantee)}
         </p>
       )}
       {tiers.length > 0 && (

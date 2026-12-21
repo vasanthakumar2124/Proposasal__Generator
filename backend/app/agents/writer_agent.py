@@ -101,6 +101,11 @@ class WriterAgent(BaseAgent):
         company_profile = state.get("company_profile") or None
         rubric_issues = state.get("rubric_issues") or []
         retry_count = state.get("rubric_retries", 0) or 0
+        source_type = (
+            state.get("source_type")
+            or (state.get("normalized_context") or {}).get("source")
+            or ("rfp" if (requirements.get("compliance_matrix") or requirements.get("compliance_clauses")) else "manual")
+        )
 
         # Compute the data budget once, accounting for template overhead.
         # This is used by both maybe_split_batch (to decide whether to split)
@@ -153,6 +158,7 @@ class WriterAgent(BaseAgent):
                 context_payload["business_context_json"],
                 rubric_issues,
                 company_profile_json=context_payload.get("company_profile_json", "{}"),
+                source=source_type,
             )
 
         if len(work_items) <= 1:
@@ -195,6 +201,7 @@ class WriterAgent(BaseAgent):
             )
 
         draft = _reconcile_writer_numbers(draft, business_context)
+        draft = _clean_writer_output(draft, source=source_type)
 
         return {
             **state,
@@ -208,8 +215,9 @@ class WriterAgent(BaseAgent):
         ctx_json: str,
         rubric_issues: list,
         company_profile_json: str = "{}",
+        source: str = "rfp",
     ) -> dict:
-        template_prefix = f"{WRITER_SYSTEM_PROMPT}\n\n{build_writer_template(batch_keys)}"
+        template_prefix = f"{WRITER_SYSTEM_PROMPT}\n\n{build_writer_template(batch_keys, source=source)}"
 
         rubric_section = _format_rubric_issues(rubric_issues)
 
@@ -317,3 +325,49 @@ def _reconcile_writer_numbers(draft: dict, business_context: dict) -> dict:
         return node
 
     return _walk(draft)
+
+
+_NEXT_STEP_PREFIX_RE = re.compile(r"^(?:\d+[.)]\s+|step\s*\d+\s*[:—\-–.]\s+)+", re.I)
+_MANUAL_TENDER_REPLACEMENTS: tuple[tuple[re.Pattern, str], ...] = (
+    (re.compile(r"\bstated in this rfp\b", re.I), "defined in the project scope"),
+    (re.compile(r"\bthe rfp delivery deadline\b", re.I), "the target delivery deadline"),
+    (re.compile(r"\bthe tender mandates\b", re.I), "the project scope calls for"),
+    (re.compile(r"\bthis tender\b", re.I), "this proposal"),
+    (re.compile(r"\btender scope\b", re.I), "project scope"),
+    (re.compile(r"\bthis rfp\b", re.I), "this project brief"),
+)
+
+
+def _clean_writer_output(draft: dict, *, source: str = "rfp") -> dict:
+    """Clean redundant 'Step N —' labels and remove tender jargon on manual proposals."""
+    out = dict(draft or {})
+    conc = out.get("conclusion")
+    if isinstance(conc, dict) and isinstance(conc.get("next_steps"), list):
+        conc = dict(conc)
+        conc["next_steps"] = [
+            _NEXT_STEP_PREFIX_RE.sub("", str(s)).strip() for s in conc["next_steps"]
+        ]
+        out["conclusion"] = conc
+
+    if source != "manual":
+        return out
+
+    terms = out.get("terms")
+    if isinstance(terms, dict) and "declaration" in terms:
+        terms = dict(terms)
+        terms.pop("declaration", None)
+        out["terms"] = terms
+
+    def _scrub_manual(node):
+        if isinstance(node, str):
+            text = node
+            for pattern, repl in _MANUAL_TENDER_REPLACEMENTS:
+                text = pattern.sub(repl, text)
+            return text
+        if isinstance(node, list):
+            return [_scrub_manual(x) for x in node]
+        if isinstance(node, dict):
+            return {k: _scrub_manual(v) for k, v in node.items()}
+        return node
+
+    return _scrub_manual(out)
