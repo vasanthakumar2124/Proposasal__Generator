@@ -15,6 +15,7 @@ import { ProposalPreview } from '../components/proposal-editor/ProposalPreview'
 import VersionHistory from '../components/proposal/VersionHistory'
 import StatusControl from '../components/proposal/StatusControl'
 import OutcomeControl from '../components/proposal/OutcomeControl'
+import ProposalSectionBody from '../components/proposal/ProposalSectionBody'
 import CommentsPanel from '../components/proposal/CommentsPanel'
 import SharePanel from '../components/proposal/SharePanel'
 
@@ -31,47 +32,53 @@ const STATUS_COLORS: Record<string, string> = {
   error: 'bg-red-100 text-red-800',
 }
 
+const CANONICAL_SECTION_ORDER: Record<string, number> = {
+  about_company: 1,
+  executive_summary: 2,
+  client_understanding: 3,
+  proposed_solution: 4,
+  requirement_analysis: 5,
+  module_breakdown: 6,
+  technology_stack: 7,
+  methodology: 8,
+  timeline: 9,
+  deliverables: 10,
+  pricing: 11,
+  custom_development_charges: 12,
+  sla: 13,
+  support: 14,
+  security: 15,
+  terms: 16,
+  case_studies: 17,
+  team: 18,
+  conclusion: 19,
+}
+
+const SECTION_LABELS: Record<string, string> = {
+  about_company: 'About Us',
+  executive_summary: 'Executive Summary',
+  client_understanding: 'Client Understanding',
+  proposed_solution: 'Proposed Solution',
+  requirement_analysis: 'Requirement Analysis',
+  module_breakdown: 'Module Breakdown',
+  technology_stack: 'Technology Stack',
+  methodology: 'Methodology',
+  timeline: 'Timeline',
+  deliverables: 'Deliverables',
+  pricing: 'Investment',
+  custom_development_charges: 'Custom Development Charges',
+  sla: 'Service Level Agreement & AMC Framework',
+  support: 'Support Plan',
+  security: 'Security',
+  terms: 'Terms, Governance & Declaration',
+  case_studies: 'Case Studies',
+  team: 'Team',
+  conclusion: 'Conclusion',
+}
+
 function SVGInline({ svg }: { svg: string }) {
   if (!svg) return null
   return <div className="my-4 flex justify-center" dangerouslySetInnerHTML={{ __html: svg }} />
-}
-
-function SectionRenderer({ data, depth = 0 }: { data: unknown; depth?: number }) {
-  if (data === null || data === undefined) return null
-  if (typeof data === 'string') return data.includes('<svg') ? <SVGInline svg={data} /> : <p className="text-gray-700 mb-2">{data}</p>
-  if (typeof data === 'boolean' || typeof data === 'number') return <span>{String(data)}</span>
-
-  if (Array.isArray(data)) {
-    if (data.length === 0) return <p className="text-gray-400 italic text-sm">None</p>
-    return (
-      <ul className="space-y-1 ml-4">
-        {data.map((item, i) => (
-          <li key={i} className="text-gray-700">
-            {typeof item === 'object' ? <SectionRenderer data={item} depth={depth + 1} /> : String(item)}
-          </li>
-        ))}
-      </ul>
-    )
-  }
-
-  if (typeof data === 'object') {
-    const entries = Object.entries(data as Record<string, unknown>).filter(([, v]) => v)
-    if (entries.length === 0) return <p className="text-gray-400 italic text-sm">No data</p>
-    return (
-      <div className={`space-y-3 ${depth > 0 ? 'ml-4' : ''}`}>
-        {entries.map(([key, value]) => (
-          <div key={key}>
-            <h4 className="text-sm font-semibold text-gray-800 capitalize mb-1">
-              {key.replace(/_/g, ' ')}
-            </h4>
-            <SectionRenderer data={value} depth={depth + 1} />
-          </div>
-        ))}
-      </div>
-    )
-  }
-
-  return null
 }
 
 export default function ProposalDetail() {
@@ -251,10 +258,12 @@ export default function ProposalDetail() {
   }
 
   const diagramData = (sections as Record<string, unknown>)['diagram_data'] as Record<string, string> | undefined
+  const pricingSection = (sections as Record<string, unknown>)['pricing'] as Record<string, unknown> | undefined
+  const currency = typeof pricingSection?.currency === 'string' ? pricingSection.currency : 'INR'
 
-  const displaySections = Object.entries(sections).filter(
-    ([key]) => !['metadata', 'cover_page', 'table_of_contents', 'diagram_data'].includes(key)
-  )
+  const displaySections = Object.entries(sections)
+    .filter(([key]) => !['metadata', 'cover_page', 'table_of_contents', 'diagram_data', 'system_architecture'].includes(key))
+    .sort(([a], [b]) => (CANONICAL_SECTION_ORDER[a] ?? 99) - (CANONICAL_SECTION_ORDER[b] ?? 99))
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -410,8 +419,8 @@ export default function ProposalDetail() {
           displaySections.map(([key, value]) => (
             <div key={key} className="bg-white rounded-lg border p-6">
               <div className="flex items-center justify-between border-b pb-2 mb-4">
-                <h2 className="text-xl font-bold text-blue-700 capitalize">
-                  {key.replace(/_/g, ' ')}
+                <h2 className="text-xl font-bold text-blue-700">
+                  {SECTION_LABELS[key] || key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
                 </h2>
                 <Button
                   variant="ghost"
@@ -422,7 +431,7 @@ export default function ProposalDetail() {
                   <PenSquare className="h-3.5 w-3.5 mr-1" /> Edit
                 </Button>
               </div>
-              <SectionRenderer data={value} />
+              <ProposalSectionBody sectionKey={key} data={value} currency={currency} />
             </div>
           ))
         )}

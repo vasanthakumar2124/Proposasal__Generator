@@ -263,4 +263,45 @@ describe('ProposalDetail retry', () => {
     await user.click(screen.getByRole('menuitem', { name: /word \(\.docx\)/i }))
     expect(mockExportProposal).toHaveBeenCalledWith('prop-draft-1', 'docx', 'Food Website')
   })
+
+  it('renders structured tables and INR formatting instead of raw JSON dumps in reader view', async () => {
+    vi.mocked(proposalsApi.get).mockResolvedValue({
+      data: {
+        ...ERROR_PROPOSAL.data,
+        _id: 'prop-draft-1',
+        status: 'draft',
+        error: null,
+        sections: {
+          pricing: {
+            currency: 'INR',
+            one_time_cost: 3796000,
+            platform_setup_cost: 2500000,
+            monthly_cost: 169440,
+            total_effort_hours: 640,
+            effort_breakdown: {
+              'Traffic Data Ingestion': { hours: 80, hourly_rate: 2025, cost: 162000 },
+            },
+          },
+          timeline: {
+            phases: [{ week_range: 'Weeks 1-3', scope: 'Discovery', modules_used: ['Ingestion'], output: 'Blueprint' }],
+          },
+          sla: {
+            uptime_guarantee: '99.9%',
+            service_credits: { 'below_99.9%': '10% monthly credit' },
+          },
+          team: [{ role: 'Project Manager', seniority: 'Senior', allocation: 'full_time' }],
+        },
+      },
+    } as never)
+
+    renderPage('prop-draft-1')
+
+    expect((await screen.findAllByText('₹37,96,000')).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Platform Architecture, Core Licensing & Environments')).toBeInTheDocument()
+    expect(screen.getByText('Weeks 1-3')).toBeInTheDocument()
+    expect(screen.getByText('Below 99.9%')).toBeInTheDocument()
+    expect(screen.getByText('Full-Time')).toBeInTheDocument()
+    expect(screen.queryByText('below_99.9%')).not.toBeInTheDocument()
+    expect(screen.queryByText('full_time')).not.toBeInTheDocument()
+  })
 })

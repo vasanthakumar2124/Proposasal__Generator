@@ -153,6 +153,39 @@ def test_normalize_and_html_pdf_formatting_fixes():
     assert any("Platform Architecture" in str(b) for b in pricing_blocks)
 
 
+def test_render_preview_html_supports_format_money_and_matches_export_formatting():
+    from app.render.normalizer import build_render_model
+    from app.render.pipeline import render_preview_html
+
+    sections = {
+        "pricing": {
+            "currency": "INR",
+            "one_time_cost": 3796000,
+            "platform_setup_cost": 2500000,
+            "monthly_cost": 169440,
+            "total_effort_hours": 640,
+            "effort_breakdown": {
+                "Traffic Data Ingestion": {"hours": 80, "hourly_rate": 2025, "cost": 162000}
+            },
+        },
+        "sla": {"uptime_guarantee": "99.9%", "service_credits": {"below_99.9%": "10% monthly credit"}},
+        "team": [{"role": "Lead Architect", "seniority": "Lead", "allocation": "full_time"}],
+    }
+    rm = build_render_model(
+        document={"cover": {"date": "2026-12-18"}},
+        sections=sections,
+        title="Live Traffic Monitor",
+        proposal_id="PROP-TEST-1",
+    )
+    preview = render_preview_html(rm)
+    assert "₹37,96,000" in preview
+    assert "Total One-Time Development Investment" in preview
+    assert "Below 99.9%" in preview
+    assert "Full-Time" in preview
+    assert "18 Dec 2026" in preview
+    assert "color-mix(in srgb" not in preview
+
+
 def test_about_company_never_repeats_custom_custom():
     about = _build_about_company({
         "requirements": {"domain": "custom", "project_type": "custom", "description": "Traffic monitor"},
