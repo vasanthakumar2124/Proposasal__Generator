@@ -61,7 +61,21 @@ COMPLEXITY_MULTIPLIER = {
     "very_high": 1.3,
 }
 
+LEAN_ROLES = ["frontend_dev", "backend_dev", "uiux_designer", "qa_engineer"]
+INR_LEAN_SETUP_BASE = 45000
+USD_LEAN_SETUP_BASE = 1000
+
 _EFFORT_KEYS = sorted(MODULE_EFFORT_MAPPING.keys(), key=len, reverse=True)
+
+
+def _coerce_positive_int(value) -> int | None:
+    if value in (None, "", False):
+        return None
+    try:
+        n = int(round(float(str(value).replace(",", "").strip())))
+        return n if n > 0 else None
+    except (TypeError, ValueError):
+        return None
 
 
 class PricingEngine(BaseEngine):
@@ -89,25 +103,79 @@ class PricingEngine(BaseEngine):
         active_rates = base_rates
         tier_table = INR_TIER_PRICING if currency == "INR" else TIER_PRICING
 
-        base_cost, breakdown = self._calculate_effort_cost(modules, complexity, rates=active_rates)
+        budget_amount = _coerce_positive_int(context.get("budget_amount"))
+        budget_range = str(context.get("budget_range") or "").strip().lower()
+        project_scale = str(context.get("project_scale") or "").strip().lower()
+        is_lean = (
+            project_scale == "lean"
+            or (budget_range == "low" and budget_amount is None)
+            or (
+                budget_amount is not None
+                and ((currency == "INR" and budget_amount <= 600_000) or (currency == "USD" and budget_amount <= 12_000))
+            )
+        )
+
         tier = self._determine_tier(
             features,
             complexity,
             modules=modules,
             core_features=core_features,
             industry_data=industry_data,
+            budget_amount=budget_amount,
+            currency=currency,
+            budget_range=budget_range,
+            project_scale=project_scale,
         )
         tier_pricing = tier_table[tier]
 
-        one_time = tier_pricing["one_time"] + base_cost
-        monthly = tier_pricing["monthly"] + round(base_cost * 0.015)
+        hours_override = 36 if (is_lean and budget_amount is None) else None
+        base_cost, breakdown = self._calculate_effort_cost(
+            modules,
+            complexity,
+            rates=active_rates,
+            lean_mode=is_lean,
+            hours_override=hours_override,
+        )
 
-        return {
+        if budget_amount is not None:
+            setup_cap = tier_pricing["one_time"]
+            setup_cost = min(setup_cap, round(budget_amount * 0.2)) if is_lean else setup_cap
+            candidate_total = setup_cost + base_cost
+            if candidate_total > budget_amount and breakdown:
+                base_cost, breakdown, setup_cost = self._fit_breakdown_to_budget(
+                    breakdown,
+                    budget_amount=budget_amount,
+                    max_setup=setup_cap,
+                    currency=currency,
+                )
+                budget_fit_status = "fitted_to_budget"
+            else:
+                budget_fit_status = "within_budget"
+            one_time = setup_cost + base_cost
+        elif is_lean:
+            setup_cost = INR_LEAN_SETUP_BASE if currency == "INR" else USD_LEAN_SETUP_BASE
+            one_time = setup_cost + base_cost
+            budget_fit_status = "lean_default"
+        else:
+            setup_cost = tier_pricing["one_time"]
+            one_time = setup_cost + base_cost
+            budget_fit_status = "bottom_up"
+
+        standard_monthly = tier_pricing["monthly"] + round(base_cost * 0.015)
+        if is_lean or (budget_amount is not None and tier in ("basic", "standard")):
+            lean_floor = 4500 if currency == "INR" else 150
+            monthly = min(standard_monthly, max(lean_floor, round(one_time * 0.025)))
+        else:
+            monthly = standard_monthly
+
+        optional_modules = (context.get("module_data") or {}).get("optional_modules") or []
+
+        result = {
             "currency": currency,
             "pricing_tier": tier,
             "tier_label": tier.capitalize(),
             "one_time_cost": one_time,
-            "platform_setup_cost": tier_pricing["one_time"],
+            "platform_setup_cost": setup_cost,
             "engineering_effort_cost": base_cost,
             "monthly_cost": monthly,
             "annual_cost": one_time + monthly * 12,
@@ -116,15 +184,29 @@ class PricingEngine(BaseEngine):
             "effort_breakdown": breakdown,
             "hourly_rates": active_rates,
             "support_hours_included": tier_pricing["support_hours"],
+            "budget_fit_status": budget_fit_status,
             "payment_options": [
                 {"type": "Full Payment", "description": "100% upfront", "amount": one_time, "savings": 0},
                 {"type": "Milestone Based", "description": "30% start + 40% mid + 30% completion", "amount": one_time, "savings": 0},
                 {"type": "Monthly Subscription", "description": f"{format_currency(monthly, currency, '/month')} for 12 months", "amount": monthly * 12, "savings": 0},
             ],
         }
+        if budget_amount is not None:
+            result["budget_target"] = budget_amount
+        if optional_modules:
+            result["optional_phase2_modules"] = [
+                m.get("name", str(m)) if isinstance(m, dict) else str(m)
+                for m in optional_modules
+            ]
+        return result
 
     def _calculate_effort_cost(
-        self, modules: list, complexity: str = "medium", rates: dict | None = None
+        self,
+        modules: list,
+        complexity: str = "medium",
+        rates: dict | None = None,
+        lean_mode: bool = False,
+        hours_override: int | None = None,
     ) -> tuple[int, dict]:
         active_rates = rates or INR_HOURLY_RATES
         total_hours = 0
@@ -136,21 +218,67 @@ class PricingEngine(BaseEngine):
             name = module.get("name", "")
             type_key = self._classify_module(name)
             effort = MODULE_EFFORT_MAPPING[type_key]
-            hours = round(effort["hours_per_module"] * multiplier)
-            role_costs = [active_rates.get(r, 1500) for r in effort["roles"]]
-            avg_rate = sum(role_costs) / len(role_costs)
-            cost = round(hours * avg_rate)
+            base_hours = hours_override if hours_override is not None else effort["hours_per_module"]
+            hours = max(8, round(base_hours * multiplier))
+            roles = LEAN_ROLES if (lean_mode and type_key in ("core", "integration")) else effort["roles"]
+            role_costs = [active_rates.get(r, 1500) for r in roles]
+            avg_rate = round(sum(role_costs) / len(role_costs))
+            cost = hours * avg_rate
 
             total_hours += hours
             total_cost += cost
             breakdown[module.get("name", f"Module_{len(breakdown)}")] = {
                 "hours": hours,
-                "hourly_rate": round(avg_rate),
+                "hourly_rate": avg_rate,
                 "cost": cost,
                 "type": type_key,
             }
 
         return total_cost, breakdown
+
+    @staticmethod
+    def _fit_breakdown_to_budget(
+        breakdown: dict,
+        *,
+        budget_amount: int,
+        max_setup: int,
+        currency: str,
+    ) -> tuple[int, dict, int]:
+        """Scale module hours (and rates only if needed at min-hours) to fit budget_amount cleanly."""
+        target_setup = min(max_setup, round(budget_amount * 0.15))
+        target_eng = max(1, budget_amount - target_setup)
+        raw_eng = sum(b["cost"] for b in breakdown.values()) or 1
+        ratio = target_eng / raw_eng
+
+        fitted: dict = {}
+        for name, item in breakdown.items():
+            hours = max(8, round(item["hours"] * ratio))
+            rate = item["hourly_rate"]
+            fitted[name] = {**item, "hours": hours, "hourly_rate": rate, "cost": hours * rate}
+
+        eng_cost = sum(b["cost"] for b in fitted.values())
+        # Trim hours down (min 8h) if rounding pushed total past target_eng
+        while eng_cost > budget_amount:
+            reducible = [v for v in fitted.values() if v["hours"] > 8]
+            if not reducible:
+                break
+            largest = max(reducible, key=lambda v: v["cost"])
+            largest["hours"] -= 1
+            largest["cost"] = largest["hours"] * largest["hourly_rate"]
+            eng_cost = sum(b["cost"] for b in fitted.values())
+
+        # If even 8h per module exceeds budget_amount, scale hourly_rate uniformly
+        if eng_cost > budget_amount:
+            total_hours = sum(v["hours"] for v in fitted.values()) or 1
+            min_rate = 300 if currency == "INR" else 20
+            uniform_rate = max(min_rate, int(budget_amount // total_hours))
+            for item in fitted.values():
+                item["hourly_rate"] = uniform_rate
+                item["cost"] = item["hours"] * uniform_rate
+            eng_cost = sum(b["cost"] for b in fitted.values())
+
+        setup_cost = max(0, budget_amount - eng_cost)
+        return eng_cost, fitted, setup_cost
 
     @staticmethod
     def _classify_module(name: str) -> str:
@@ -168,7 +296,31 @@ class PricingEngine(BaseEngine):
         modules: list | None = None,
         core_features: list | None = None,
         industry_data: dict | None = None,
+        budget_amount: int | None = None,
+        currency: str = "INR",
+        budget_range: str = "",
+        project_scale: str = "",
     ) -> str:
+        if budget_amount is not None and budget_amount > 0:
+            if currency == "USD":
+                if budget_amount < 10_000:
+                    return "basic"
+                if budget_amount <= 35_000:
+                    return "standard"
+                if budget_amount <= 100_000:
+                    return "premium"
+                return "enterprise"
+            if budget_amount < 500_000:
+                return "basic"
+            if budget_amount <= 1_500_000:
+                return "standard"
+            if budget_amount <= 4_000_000:
+                return "premium"
+            return "enterprise"
+
+        if project_scale == "lean" or budget_range == "low":
+            return "basic"
+
         signal_parts = [f.get("name", "") if isinstance(f, dict) else str(f) for f in features]
         if not features:
             signal_parts.extend(
