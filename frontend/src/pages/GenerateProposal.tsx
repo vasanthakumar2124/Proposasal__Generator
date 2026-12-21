@@ -18,6 +18,7 @@ import type { RfpDocument } from '../types/project'
 
 const DOMAINS = [
   { value: '', label: 'Auto-detect' },
+  { value: 'hospitality', label: 'Hospitality / Restaurant' },
   { value: 'healthcare', label: 'Healthcare' },
   { value: 'erp', label: 'ERP' },
   { value: 'fintech', label: 'Fintech' },
@@ -57,6 +58,87 @@ function appendClarifications(input: string, answers: Record<string, string>): s
   if (!entries.length) return input
   const lines = entries.map(([k, v]) => `- ${k}: ${v.trim()}`)
   return `${input}\n\nCLARIFICATIONS CONFIRMED BY CLIENT:\n${lines.join('\n')}`
+}
+
+const BUDGET_PRESETS = [
+  { label: '₹1.5L – ₹3L (Lean)', value: '3 lakhs INR' },
+  { label: '₹3L – ₹6L (Small)', value: '5 lakhs INR' },
+  { label: '₹6L – ₹15L (Standard)', value: '10 lakhs INR' },
+  { label: '₹15L+ (Enterprise)', value: '25 lakhs INR' },
+]
+
+const TIMELINE_PRESETS = [
+  { label: '1 Month (4w)', value: '4 weeks' },
+  { label: '2 Months (8w)', value: '2 months' },
+  { label: '3 Months (12w)', value: '3 months' },
+  { label: '6 Months (24w)', value: '6 months' },
+]
+
+const MODULE_SUGGESTIONS_BY_DOMAIN: Record<string, string[]> = {
+  hospitality: [
+    'Menu Catalog',
+    'Online Ordering & Payment',
+    'Table Reservations',
+    'Contact & Location Map',
+    'Kitchen Order Alerts',
+  ],
+  ecommerce: [
+    'Product Catalog',
+    'Cart & UPI Checkout',
+    'Order Tracking',
+    'Customer Accounts',
+    'Inventory Management',
+  ],
+  healthcare: [
+    'Patient Portal',
+    'Appointment Scheduling',
+    'Doctor Console',
+    'Billing & Receipts',
+    'Notifications',
+  ],
+  default: [
+    'User Auth & Roles',
+    'Core Workflow Portal',
+    'Admin Dashboard',
+    'Payment / API Integration',
+    'Reports & Notifications',
+  ],
+}
+
+function formatConstraintMoney(amount: unknown, currency: unknown): string {
+  const num = Number(amount)
+  if (!Number.isFinite(num) || num <= 0) return ''
+  const cur = String(currency || 'INR').toUpperCase()
+  if (cur === 'USD') {
+    return `$${num.toLocaleString('en-US')}`
+  }
+  return `₹${num.toLocaleString('en-IN')}`
+}
+
+function formatBudgetDisplay(reqs: Record<string, unknown>, override?: string): string {
+  if (override?.trim()) return override.trim()
+  const formattedAmt = formatConstraintMoney(reqs.budget_amount, reqs.budget_currency)
+  const range = String(reqs.budget_range || '').trim()
+  if (formattedAmt && range) return `${formattedAmt} (${range})`
+  if (formattedAmt) return formattedAmt
+  return range || 'not stated'
+}
+
+function formatTimelineDisplay(reqs: Record<string, unknown>, override?: string): string {
+  if (override?.trim()) return override.trim()
+  const weeks = Number(reqs.target_duration_weeks)
+  const constraint = String(reqs.timeline_constraint || '').trim()
+  if (Number.isFinite(weeks) && weeks > 0) {
+    return constraint ? `${weeks} weeks (${constraint})` : `${weeks} weeks`
+  }
+  return constraint || 'not stated'
+}
+
+function splitFeatureText(raw: string): string[] {
+  return raw
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
 }
 
 export default function GenerateProposal() {
@@ -238,10 +320,16 @@ export default function GenerateProposal() {
       const answered = Object.fromEntries(
         Object.entries(answers).filter(([, v]) => v.trim())
       )
-      const requirements = { ...nc.requirements, ...answered }
+      const mergedReqs: Record<string, unknown> = { ...nc.requirements, ...answered }
+      if (typeof answered.core_features === 'string') {
+        const parsed = splitFeatureText(answered.core_features)
+        if (parsed.length > 0) {
+          mergedReqs.core_features = parsed
+        }
+      }
       const context = {
         ...nc,
-        requirements,
+        requirements: mergedReqs,
         client_input: appendClarifications(nc.client_input, answered),
       }
       const result = await generate.mutateAsync({
@@ -278,22 +366,120 @@ export default function GenerateProposal() {
     </div>
   )
 
+  const toggleModuleSuggestion = (moduleName: string) => {
+    setAnswers((prev) => {
+      const existing = splitFeatureText(prev.core_features ?? '')
+      const exists = existing.some((item) => item.toLowerCase() === moduleName.toLowerCase())
+      const next = exists
+        ? existing.filter((item) => item.toLowerCase() !== moduleName.toLowerCase())
+        : [...existing, moduleName]
+      return { ...prev, core_features: next.join(', ') }
+    })
+  }
+
+  const renderQuickPresets = (field: string) => {
+    if (field === 'budget_range' || field === 'budget') {
+      const current = (answers[field] ?? '').trim().toLowerCase()
+      return (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Budget presets">
+          {BUDGET_PRESETS.map((preset) => {
+            const active = current === preset.value.toLowerCase()
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => setAnswers((prev) => ({ ...prev, [field]: preset.value }))}
+                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                  active
+                    ? 'border-blue-600 bg-blue-50 text-blue-700'
+                    : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-blue-300 hover:bg-blue-50/60'
+                }`}
+              >
+                {preset.label}
+              </button>
+            )
+          })}
+        </div>
+      )
+    }
+
+    if (field === 'timeline_constraint' || field === 'timeline') {
+      const current = (answers[field] ?? '').trim().toLowerCase()
+      return (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Timeline presets">
+          {TIMELINE_PRESETS.map((preset) => {
+            const active = current === preset.value.toLowerCase()
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => setAnswers((prev) => ({ ...prev, [field]: preset.value }))}
+                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                  active
+                    ? 'border-blue-600 bg-blue-50 text-blue-700'
+                    : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-blue-300 hover:bg-blue-50/60'
+                }`}
+              >
+                {preset.label}
+              </button>
+            )
+          })}
+        </div>
+      )
+    }
+
+    if (field === 'core_features') {
+      const domainKey = String(analysis?.requirements?.domain || analysis?.normalized_context?.domain || 'default').toLowerCase()
+      const suggestions = MODULE_SUGGESTIONS_BY_DOMAIN[domainKey] ?? MODULE_SUGGESTIONS_BY_DOMAIN.default
+      const selected = splitFeatureText(answers.core_features ?? '').map((s) => s.toLowerCase())
+      return (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Suggested core modules">
+          {suggestions.map((mod) => {
+            const active = selected.includes(mod.toLowerCase())
+            return (
+              <button
+                key={mod}
+                type="button"
+                onClick={() => toggleModuleSuggestion(mod)}
+                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                  active
+                    ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+                    : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-emerald-300 hover:bg-emerald-50/60'
+                }`}
+              >
+                {active ? `✓ ${mod}` : `+ ${mod}`}
+              </button>
+            )
+          })}
+        </div>
+      )
+    }
+
+    return null
+  }
+
   const renderMissingQuestions = () => {
     const questions = analysis?.missing_information ?? []
     if (!questions.length) {
-      return <p className="text-sm text-gray-600">No missing information detected.</p>
+      return (
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+          <span>All critical inputs (scope, budget, timeline) are clear — ready to generate directly.</span>
+        </div>
+      )
     }
     return (
       <div className="space-y-4">
         {questions.map((q: MissingInfoQuestion) => (
-          <div key={q.id} className="space-y-1.5">
+          <div key={q.id} className="space-y-2 rounded-lg border border-gray-200/80 p-3">
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium">{q.question}</span>
               <Badge variant={q.priority === 'high' ? 'destructive' : 'warning'}>{q.priority}</Badge>
             </div>
             <p className="text-xs text-gray-500">{q.reason}</p>
+            {renderQuickPresets(q.field)}
             <textarea
-              className="w-full min-h-[64px] rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-y"
+              className="w-full min-h-[60px] rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-y"
               placeholder="Type your answer..."
               value={answers[q.field] ?? ''}
               onChange={(e) => setAnswers((prev) => ({ ...prev, [q.field]: e.target.value }))}
@@ -369,11 +555,12 @@ export default function GenerateProposal() {
           </CardHeader>
           <CardContent className="space-y-5">
             {renderConfidenceBadges()}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <Field label="Domain" value={(reqs.domain as string) || 'custom'} />
               <Field label="Project type" value={(reqs.project_type as string) || 'web_app'} />
-              <Field label="Timeline" value={(reqs.timeline_constraint as string) || 'not stated'} />
-              <Field label="Budget" value={(reqs.budget_range as string) || 'not stated'} />
+              <Field label="Timeline" value={formatTimelineDisplay(reqs, answers.timeline_constraint)} />
+              <Field label="Budget" value={formatBudgetDisplay(reqs, answers.budget_range)} />
+              <Field label="Project scale" value={String(reqs.project_scale || 'auto')} />
               <Field label="Target audience" value={(reqs.target_audience as string) || 'not stated'} />
             </div>
             <div className="space-y-1">

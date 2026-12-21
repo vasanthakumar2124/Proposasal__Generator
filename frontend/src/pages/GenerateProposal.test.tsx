@@ -288,6 +288,85 @@ describe('GenerateProposal manual path', () => {
     expect(payload.normalized_context?.requirements.budget_range).toBe('mid')
     expect(payload.client_input).toContain('CLARIFICATIONS CONFIRMED BY CLIENT')
   })
+
+  it('shows quick-select presets for thin prompts and splits selected modules cleanly', async () => {
+    const user = userEvent.setup()
+    const thinAnalysis: RequirementAnalysis = {
+      ...MANUAL_ANALYSIS,
+      requirements: {
+        project_name: 'Restaurant Portal',
+        domain: 'hospitality',
+        project_type: 'web_app',
+        description: 'Restaurant site.',
+        core_features: [],
+        target_audience: '',
+        timeline_constraint: '',
+        budget_range: '',
+        project_scale: 'lean',
+      },
+      missing_information: [
+        { id: 'budget_range', field: 'budget_range', question: 'What budget range is the client working with?', reason: 'Budget tier determines pricing.', priority: 'high' },
+        { id: 'timeline_constraint', field: 'timeline_constraint', question: 'What is the expected delivery timeline?', reason: 'Delivery dates drive milestones.', priority: 'high' },
+        { id: 'core_features', field: 'core_features', question: 'What are the 3-5 core features?', reason: 'Features scope modules.', priority: 'high' },
+      ],
+    }
+    vi.mocked(proposalsApi.analyzeRequirements).mockResolvedValue({ data: thinAnalysis } as never)
+    vi.mocked(proposalsApi.generate).mockResolvedValue({ data: { _id: 'prop-2', status: 'processing' } } as never)
+    vi.mocked(proposalsApi.get).mockResolvedValue({ data: { status: 'draft' } } as never)
+
+    renderPage()
+    await user.click(screen.getByRole('button', { name: /describe requirements manually/i }))
+    await user.type(screen.getByPlaceholderText(/describe your project, goals/i), 'Food restaurant website')
+    await user.click(screen.getByRole('button', { name: /analyze requirements/i }))
+
+    expect(await screen.findByText('Restaurant Portal')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '₹1.5L – ₹3L (Lean)' }))
+    await user.click(screen.getByRole('button', { name: '2 Months (8w)' }))
+    await user.click(screen.getByRole('button', { name: '+ Menu Catalog' }))
+    await user.click(screen.getByRole('button', { name: '+ Table Reservations' }))
+
+    await user.click(screen.getByRole('button', { name: /continue to proposal preparation/i }))
+    await user.click(screen.getByRole('button', { name: /generate proposal/i }))
+    expect(await screen.findByText('PROPOSAL PAGE')).toBeInTheDocument()
+
+    const payload = vi.mocked(proposalsApi.generate).mock.calls[0][0]
+    expect(payload.normalized_context?.requirements.budget_range).toBe('3 lakhs INR')
+    expect(payload.normalized_context?.requirements.timeline_constraint).toBe('2 months')
+    expect(payload.normalized_context?.requirements.core_features).toEqual(['Menu Catalog', 'Table Reservations'])
+  })
+
+  it('displays extracted budget/timeline constraints and zero-question ready banner when complete', async () => {
+    const user = userEvent.setup()
+    const completeAnalysis: RequirementAnalysis = {
+      ...MANUAL_ANALYSIS,
+      requirements: {
+        project_name: 'Cafe Website',
+        domain: 'hospitality',
+        project_type: 'web_app',
+        description: 'Complete restaurant site with digital menu, online ordering, and table bookings.',
+        core_features: ['Menu', 'Ordering', 'Table Booking'],
+        budget_amount: 300000,
+        budget_currency: 'INR',
+        budget_range: 'low',
+        target_duration_weeks: 8,
+        timeline_constraint: 'urgent',
+        project_scale: 'lean',
+      },
+      missing_information: [],
+      conflicts: [],
+    }
+    vi.mocked(proposalsApi.analyzeRequirements).mockResolvedValue({ data: completeAnalysis } as never)
+
+    renderPage()
+    await user.click(screen.getByRole('button', { name: /describe requirements manually/i }))
+    await user.type(screen.getByPlaceholderText(/describe your project, goals/i), 'Food restaurant website with 3 lakhs budget and 2 months timeline')
+    await user.click(screen.getByRole('button', { name: /analyze requirements/i }))
+
+    expect(await screen.findByText('Cafe Website')).toBeInTheDocument()
+    expect(screen.getByText('₹3,00,000 (low)')).toBeInTheDocument()
+    expect(screen.getByText('8 weeks (urgent)')).toBeInTheDocument()
+    expect(screen.getByText(/All critical inputs \(scope, budget, timeline\) are clear/i)).toBeInTheDocument()
+  })
 })
 
 describe('GenerateProposal RFP path', () => {
