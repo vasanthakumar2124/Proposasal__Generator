@@ -69,7 +69,7 @@ def _money(value, currency: str = "INR") -> str:
     return format_currency(value, currency)
 
 
-def build_section_blocks(key: str, data, currency: str = "INR") -> list[tuple]:
+def build_section_blocks(key: str, data, currency: str = "INR", source: str = "") -> list[tuple]:
     """Build format-neutral content blocks for a section.
 
     Block types: ("h3", text), ("p", text), ("bullets", [..]), ("table", [headers], [[rows]]).
@@ -77,7 +77,7 @@ def build_section_blocks(key: str, data, currency: str = "INR") -> list[tuple]:
     if key == "module_breakdown":
         return _blocks_module_breakdown(data)
     if key == "technology_stack":
-        return _blocks_technology_stack(data)
+        return _blocks_technology_stack(data, source=source)
     if key == "timeline":
         return _blocks_timeline(data)
     if key == "pricing":
@@ -95,7 +95,7 @@ def build_section_blocks(key: str, data, currency: str = "INR") -> list[tuple]:
     if key == "security":
         return _blocks_security(data)
     if key == "terms":
-        return _blocks_terms(data)
+        return _blocks_terms(data, source=source)
     if key == "methodology":
         return _blocks_methodology(data)
     if key == "requirement_analysis":
@@ -185,7 +185,7 @@ def _blocks_security(data: dict) -> list[tuple]:
     return blocks
 
 
-def _blocks_terms(data: dict) -> list[tuple]:
+def _blocks_terms(data: dict, source: str = "") -> list[tuple]:
     blocks = []
     for k, label in [
         ("assumptions", "Assumptions"),
@@ -196,11 +196,10 @@ def _blocks_terms(data: dict) -> list[tuple]:
         if data.get(k):
             blocks.append(("h3", label))
             blocks.append(("bullets", [str(x) for x in data[k]]))
-    for k, label in [
-        ("confidentiality", "Confidentiality"),
-        ("warranty", "Warranty"),
-        ("declaration", "Bidder Declaration"),
-    ]:
+    trailing_fields = [("confidentiality", "Confidentiality"), ("warranty", "Warranty")]
+    if source != "manual":
+        trailing_fields.append(("declaration", "Bidder Declaration"))
+    for k, label in trailing_fields:
         if data.get(k):
             blocks.append(("h3", label))
             blocks.append(("p", str(data[k])))
@@ -257,7 +256,7 @@ def _blocks_module_breakdown(data) -> list[tuple]:
     return blocks
 
 
-def _blocks_technology_stack(data) -> list[tuple]:
+def _blocks_technology_stack(data, source: str = "") -> list[tuple]:
     blocks = []
     if isinstance(data, dict):
         alignment = data.get("alignment") if isinstance(data.get("alignment"), dict) else {}
@@ -276,7 +275,8 @@ def _blocks_technology_stack(data) -> list[tuple]:
                 row.append(str(alignment.get(layer) or ""))
             rows.append(row)
         if rows:
-            headers = ["Layer", "Technologies", "RFP Alignment"] if alignment else ["Layer", "Technologies"]
+            align_header = "Requirement Alignment" if source == "manual" else "RFP Alignment"
+            headers = ["Layer", "Technologies", align_header] if alignment else ["Layer", "Technologies"]
             blocks.append(("table", headers, rows))
         if data.get("rationale"):
             blocks.append(("p", str(data["rationale"])))
@@ -499,7 +499,8 @@ def _blocks_proposed_solution(data) -> list[tuple]:
 def _blocks_sla(data: dict) -> list[tuple]:
     blocks = []
     if data.get("uptime_guarantee"):
-        blocks.append(("p", f"Uptime Guarantee: {data['uptime_guarantee']}"))
+        commitment = str(data.get("commitment_label") or "Guarantee")
+        blocks.append(("p", f"Uptime {commitment}: {data['uptime_guarantee']}"))
     tiers = data.get("sla_tiers") or []
     if tiers:
         rows = []

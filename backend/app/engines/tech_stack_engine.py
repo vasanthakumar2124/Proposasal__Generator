@@ -136,8 +136,16 @@ def _remove_by_prefix(bucket: list[dict], prefixes: tuple[str, ...]) -> None:
 
 
 def _has_token(signals: str, tokens: tuple[str, ...]) -> bool:
-    normalized = f" {re.sub(r'[,;/():]+', ' ', signals)} "
-    return any(tok in normalized for tok in tokens)
+    """Word-boundary token/phrase check so 'streamlined' never matches 'stream' and 'electronic' never matches 'nic'."""
+    text = str(signals or "")
+    for tok in tokens:
+        cleaned = str(tok or "").strip()
+        if not cleaned:
+            continue
+        pattern = r"\s+".join(re.escape(part) for part in cleaned.split())
+        if re.search(rf"(?<![a-z0-9]){pattern}(?![a-z0-9])", text, re.I):
+            return True
+    return False
 
 
 class TechStackEngine(BaseEngine):
@@ -169,7 +177,7 @@ class TechStackEngine(BaseEngine):
         flags = {**mandate_flags, **overlay_flags}
 
         flat_stack = [item for items in template.values() for item in items]
-        alignment = self._build_alignment(template, flags, context)
+        alignment = self._build_alignment(template, flags, context, is_lean=is_lean)
         rationale = self._rationale(context, template, flat_stack)
 
         complexity = str((context.get("industry_data") or {}).get("complexity", "medium")).lower()
@@ -225,30 +233,31 @@ class TechStackEngine(BaseEngine):
         database = template.setdefault("database", [])
         cloud = template.setdefault("cloud", [])
 
-        has_java = _has_token(signals, (" java ", "java/", "spring boot", "j2ee", "spring framework"))
-        has_python = _has_token(signals, (" python", "fastapi", "django"))
+        has_java = _has_token(signals, ("java", "java/", "spring boot", "j2ee", "spring framework"))
+        has_python = _has_token(signals, ("python", "fastapi", "django"))
         has_dotnet = _has_token(signals, (".net", "asp.net", "c#"))
         has_node = _has_token(signals, ("node.js", "nodejs", "nestjs", "express.js"))
-        has_angular = "angular" in signals
-        has_vue = _has_token(signals, (" vue ", "vue.js", "nuxt"))
-        has_flutter = "flutter" in signals
-        has_mobile_field = any(
-            k in signals
-            for k in ("android", "ios", "patrol vehicle", "responder app", "mobile app", "field app", "driver app")
+        has_angular = _has_token(signals, ("angular",))
+        has_vue = _has_token(signals, ("vue", "vue.js", "vuejs", "nuxt"))
+        has_flutter = _has_token(signals, ("flutter",))
+        has_mobile_field = _has_token(
+            signals,
+            ("android", "ios", "patrol vehicle", "responder app", "mobile app", "field app", "driver app"),
         )
-        has_postgis = any(
-            k in signals for k in ("postgis", "gis", "geospatial", "spatial", "road segment", "junction", "corridor")
+        has_postgis = _has_token(
+            signals,
+            ("postgis", "gis", "geospatial", "spatial", "road segment"),
         )
-        has_kafka = "kafka" in signals
-        has_map_api = any(
-            k in signals
-            for k in ("google maps", "tomtom", "here maps", "mapmyindia", "mappls", "distance matrix", "openstreetmap")
+        has_kafka = _has_token(signals, ("kafka", "apache kafka"))
+        has_map_api = _has_token(
+            signals,
+            ("google maps", "tomtom", "here maps", "mapmyindia", "mappls", "distance matrix", "openstreetmap", "leaflet", "mapbox"),
         )
-        has_onprem_sovereign = any(
-            k in signals
-            for k in ("on-prem", "on-premise", "on premise", "meghraj", "nic ", "state data centre", "sdc", "police", "govt", "government")
-        ) and not any(k in signals for k in ("aws", "amazon web services", "azure", "gcp", "google cloud"))
-        has_indian_pay = any(k in signals for k in ("inr", "rupee", "₹", "rs.", "upi", "razorpay", "payu", "cashfree"))
+        has_onprem_sovereign = _has_token(
+            signals,
+            ("on-prem", "on-premise", "on premise", "meghraj", "nic", "nic cloud", "state data centre", "state data center", "sdc", "police", "govt", "government"),
+        ) and not _has_token(signals, ("aws", "amazon web services", "azure", "gcp", "google cloud"))
+        has_indian_pay = _has_token(signals, ("inr", "rupee", "rupees", "₹", "rs", "upi", "razorpay", "payu", "cashfree"))
 
         if has_java:
             if not has_python:
@@ -318,13 +327,13 @@ class TechStackEngine(BaseEngine):
                     item["category"] = "Spatial & Relational DB"
                     item["description"] = "ACID relational store with geospatial road-segment and junction indexing"
 
-        if "mysql" in signals:
+        if _has_token(signals, ("mysql", "mariadb")):
             _add_unique(database, {
                 "name": "MySQL / MariaDB",
                 "category": "Relational Store",
                 "description": "RFP-specified relational persistence engine",
             })
-        if "mongodb" in signals:
+        if _has_token(signals, ("mongodb", "mongo")):
             _add_unique(database, {
                 "name": "MongoDB",
                 "category": "Document Store",
@@ -351,11 +360,11 @@ class TechStackEngine(BaseEngine):
                 "category": "Edge & TLS Security",
                 "description": "On-premise reverse proxy, TLS 1.3 termination, and rate limiting",
             })
-        elif _has_token(signals, (" aws ", "amazon web services")):
+        elif _has_token(signals, ("aws", "amazon web services")):
             for item in cloud:
                 if "AWS" in str(item.get("name", "")):
                     item["name"] = "Amazon Web Services (AWS India / Mumbai)"
-        elif "azure" in signals:
+        elif _has_token(signals, ("azure",)):
             for item in cloud:
                 if "Azure" in str(item.get("name", "")):
                     item["name"] = "Microsoft Azure (Central India)"
@@ -376,31 +385,44 @@ class TechStackEngine(BaseEngine):
         }
 
     @staticmethod
-    def _build_alignment(template: dict, flags: dict[str, bool], context: dict) -> dict[str, str]:
-        domain = str(context.get("domain") or context.get("project_type") or "enterprise").replace("_", " ")
+    def _build_alignment(template: dict, flags: dict[str, bool], context: dict, *, is_lean: bool = False) -> dict[str, str]:
+        domain = str(context.get("domain") or context.get("project_type") or "project").replace("_", " ")
+        has_redis = any("redis" in str(i.get("name", "")).lower() for i in (template.get("database") or []))
         mapping = {
-            "frontend": "Delivers responsive, role-scoped command dashboards" + (
+            "frontend": (
+                "Delivers responsive, role-scoped command dashboards"
+                if (flags.get("realtime") or flags.get("map_api") or not is_lean)
+                else f"Delivers responsive, role-scoped web workflows tailored for {domain}"
+            ) + (
                 " with live geospatial map overlays" if flags.get("realtime") or flags.get("map_api") else ""
             ),
             "backend": (
-                "Polyglot core aligned to RFP language/throughput requirements"
+                "Polyglot core aligned to technical language/throughput requirements"
                 if flags.get("java") or flags.get("dotnet") or flags.get("node")
-                else f"Async API & workflow orchestration tailored for {domain} SLAs"
+                else f"Async API & workflow orchestration tailored for {domain} operations"
             ),
             "database": (
                 "Indexed geospatial & partitioned telemetry persistence for high-volume time-series queries"
                 if flags.get("realtime")
-                else "ACID-compliant primary store with low-latency caching"
+                else (
+                    "ACID-compliant primary store with low-latency caching"
+                    if has_redis
+                    else "ACID-compliant relational persistence for structured operational records"
+                )
             ),
-            "mobile": "Enables field responders / patrol units with GPS updates and offline resilience",
+            "mobile": "Enables field teams with GPS updates and offline resilience",
             "integrations": "Controls external map/telemetry API spend via tiered adaptive polling and failover",
             "ai_ml": "Powers domain-specific vision analytics or retrieval workflows without bloat",
             "cloud": (
-                "Meets Indian government/data-residency hosting & on-premise security mandates"
+                "Meets government/data-residency hosting & on-premise security mandates"
                 if flags.get("onprem_sovereign")
-                else "Containerized high-availability deployment with horizontal scaling"
+                else (
+                    "Managed web & database hosting suited for rapid lean delivery"
+                    if is_lean
+                    else "Containerized high-availability deployment with horizontal scaling"
+                )
             ),
-            "devops": "Automates CI/CD quality gates, log traceability, and SLA uptime monitoring",
+            "devops": "Automates CI/CD quality gates and release verification",
         }
         return {
             layer: mapping[layer]
@@ -416,8 +438,8 @@ class TechStackEngine(BaseEngine):
         project_type: str,
         is_lean: bool,
     ) -> None:
-        has_inr = any(k in signals for k in ("inr", "rupee", "₹", "rs.", "upi", "razorpay", "payu", "cashfree"))
-        has_ordering = any(k in signals for k in ("order", "checkout", "payment", "cart", "booking"))
+        has_inr = _has_token(signals, ("inr", "rupee", "rupees", "₹", "rs", "upi", "razorpay", "payu", "cashfree"))
+        has_ordering = _has_token(signals, ("order", "ordering", "checkout", "payment", "payments", "collection", "cart", "booking"))
         if has_inr and has_ordering:
             backend = template.setdefault("backend", [])
             _remove_by_prefix(backend, ("stripe",))
@@ -434,8 +456,8 @@ class TechStackEngine(BaseEngine):
             return
 
         cloud = template.setdefault("cloud", [])
-        if not any(k in signals for k in (" aws ", "amazon web services", "azure", "gcp", "google cloud", "meghraj", "on-prem")):
-            _remove_by_prefix(cloud, ("aws /", "docker"))
+        if not _has_token(signals, ("aws", "amazon web services", "azure", "gcp", "google cloud", "meghraj", "on-prem", "on-premise")):
+            _remove_by_prefix(cloud, ("aws /", "docker", "cloudflare"))
             cloud.insert(0, {
                 "name": "Managed Cloud Hosting (Render / Railway / VPS)",
                 "category": "Hosting",
@@ -443,9 +465,9 @@ class TechStackEngine(BaseEngine):
             })
 
         devops = template.setdefault("devops", [])
-        if "terraform" not in signals:
+        if not _has_token(signals, ("terraform",)):
             _remove_by_prefix(devops, ("terraform",))
-        if "prometheus" not in signals and "grafana" not in signals:
+        if not _has_token(signals, ("prometheus", "grafana")):
             _remove_by_prefix(devops, ("prometheus",))
             _add_unique(devops, {
                 "name": "Uptime & Error Monitoring",
@@ -454,20 +476,28 @@ class TechStackEngine(BaseEngine):
             })
 
         database = template.setdefault("database", [])
-        if "elasticsearch" not in signals:
+        if not _has_token(signals, ("elasticsearch",)):
             _remove_by_prefix(database, ("elasticsearch",))
+        if project_type == "web_app" and not _has_token(
+            signals, ("redis", "cache", "caching", "pub/sub", "queue", "celery", "websocket", "websockets")
+        ):
+            _remove_by_prefix(database, ("redis",))
 
     @staticmethod
     def _apply_domain_overlays(template: dict, signals: str, *, is_lean: bool = False) -> dict[str, bool]:
-        strict_telemetry_kw = ("traffic", "telemetry", "sensor", "iot", "mqtt", "corridor", "gps", "live monitor", "stream")
-        has_realtime = any(k in signals for k in strict_telemetry_kw) or (
-            not is_lean and any(k in signals for k in ("real-time", "realtime", "websocket"))
+        strict_telemetry_kw = (
+            "traffic", "telemetry", "sensor", "sensors", "iot", "mqtt", "corridor",
+            "gps", "live monitor", "stream", "streaming", "streams",
         )
-        has_vision = any(k in signals for k in ("camera", "cctv", "anpr", "video", "computer vision", "ocr", "object detection"))
-        has_genai = any(k in signals for k in ("llm", "rag", "chatbot", "generative ai", "copilot", "nlp", "embeddings", "semantic search", "agent"))
-        has_healthcare = any(k in signals for k in ("healthcare", "patient", "ehr", "emr", "fhir", "hl7", "hipaa", "clinical"))
-        has_erp_finance = (not is_lean) and any(
-            k in signals for k in ("erp", "accounting", "ledger", "payroll", "inventory", "invoice", "crm", "procurement")
+        has_realtime = _has_token(signals, strict_telemetry_kw) or (
+            not is_lean and _has_token(signals, ("real-time", "realtime", "websocket", "websockets"))
+        )
+        has_vision = _has_token(signals, ("camera", "cameras", "cctv", "anpr", "video", "computer vision", "ocr", "object detection"))
+        has_genai = _has_token(signals, ("llm", "rag", "chatbot", "generative ai", "copilot", "nlp", "embeddings", "semantic search", "ai agent"))
+        has_clinical_interop = _has_token(signals, ("hl7", "fhir", "edi", "ehr", "emr"))
+        has_healthcare = _has_token(signals, ("healthcare", "patient", "ehr", "emr", "fhir", "hl7", "hipaa", "clinical"))
+        has_erp_finance = (not is_lean) and _has_token(
+            signals, ("erp", "accounting", "ledger", "payroll", "inventory", "invoice", "crm", "procurement")
         )
 
         if has_realtime:
@@ -496,11 +526,12 @@ class TechStackEngine(BaseEngine):
                     {"name": "Qdrant", "category": "Vector Search", "description": "Semantic retrieval for AI workflows"},
                 )
 
-        if has_healthcare:
+        if has_clinical_interop:
             _add_unique(
                 template.setdefault("backend", []),
                 {"name": "HL7 FHIR R4 API", "category": "Interoperability", "description": "Standards-based clinical data exchange"},
             )
+        if has_healthcare and (not is_lean or _has_token(signals, ("hipaa", "kms", "audit vault"))):
             _add_unique(
                 template.setdefault("cloud", []),
                 {"name": "Encrypted KMS & Audit Vault", "category": "Compliance", "description": "HIPAA-aligned encryption and immutable PHI audit trail"},

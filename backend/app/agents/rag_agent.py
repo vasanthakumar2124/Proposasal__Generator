@@ -92,6 +92,10 @@ class RAGAgent(BaseAgent):
             text = text.strip()
             if not text or has_off_domain_jargon(text, domain=domain, description=description):
                 continue
-            title = text.split(".")[0].strip()[:60] or "Case Study"
+            first_sentence = " ".join(text.split(".")[0].split()).strip()
+            if len(first_sentence) > 72:
+                title = first_sentence[:72].rsplit(" ", 1)[0].strip() or first_sentence[:72]
+            else:
+                title = first_sentence or "Case Study"
             studies.append({"title": title, "description": text})
         return studies

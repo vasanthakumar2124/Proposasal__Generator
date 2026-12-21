@@ -72,7 +72,7 @@ WRITER_SCHEMAS = {
     },
     "conclusion": {
         "summary": "prose, 4-5 confident executive closing sentences quoting the EXACT timeline_weeks/timeline_months from canonical_facts, total investment, and business impact",
-        "next_steps": ["4-5 concrete onboarding actions aligned with timeline_weeks ('Step — owner, week range, and immediate deliverable', 1-2 sentences each)"],
+        "next_steps": ["4 concrete onboarding actions aligned with timeline_weeks WRITTEN WITHOUT 'Step N' prefix (e.g. 'Kickoff & Requirements Sign-Off — Project sponsor, Weeks 1-2, finalize PRD and architecture.', 1 concise sentence each)"],
     },
 }
 
@@ -100,6 +100,7 @@ Rules:
 - Avoid repetitive phrasing across sections; keep each bullet sharp, informative, and scannable.
 - Never copy internal snake_case context keys (such as tech_stack_data, module_data, pricing_data,
   timeline_data, roi_data, sla_data, or risk_data) into prose; use natural client-facing wording.
+{source_rules}
 {rubric_issues_section}
 
 Quality & Depth Standards:
@@ -109,10 +110,37 @@ Quality & Depth Standards:
   substantial depth without bloated padding or repetition.
 """
 
+MANUAL_SOURCE_RULE = (
+    "- This is a direct client PROJECT PROPOSAL (NOT a public tender/RFP). Do NOT mention 'this RFP', "
+    "'the tender', 'bidder', or 'tender compliance', and do NOT invent bidder declarations."
+)
+RFP_SOURCE_RULE = (
+    "- Ground compliance and tender commitments strictly in the uploaded RFP requirements and clauses."
+)
 
-def build_writer_template(batch_keys: tuple[str, ...]) -> str:
+
+def build_writer_template(batch_keys: tuple[str, ...], source: str = "rfp") -> str:
     """Compose the writer template for a batch of section keys."""
-    schema = {key: WRITER_SCHEMAS[key] for key in batch_keys if key in WRITER_SCHEMAS}
+    schema: dict = {}
+    for key in batch_keys:
+        if key not in WRITER_SCHEMAS:
+            continue
+        sec_schema = dict(WRITER_SCHEMAS[key])
+        if key == "terms" and source == "manual":
+            sec_schema.pop("declaration", None)
+        schema[key] = sec_schema
     schema_json = json.dumps(schema, indent=2, ensure_ascii=False) if schema else "{}"
     schema_json = schema_json.replace("{", "{{").replace("}", "}}")
-    return PROPOSAL_WRITER_TEMPLATE.replace("{output_schema}", schema_json)
+    template = PROPOSAL_WRITER_TEMPLATE.replace("{output_schema}", schema_json)
+    if source == "manual":
+        template = (
+            template
+            .replace("tender scale", "project scale")
+            .replace("RFP-aligned", "requirements-aligned")
+            .replace("RFP deliverables", "project deliverables")
+            .replace("tender-specific", "project-specific")
+            .replace("{source_rules}", MANUAL_SOURCE_RULE)
+        )
+    else:
+        template = template.replace("{source_rules}", RFP_SOURCE_RULE)
+    return template

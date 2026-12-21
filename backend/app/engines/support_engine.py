@@ -4,7 +4,7 @@ SUPPORT_TIERS = {
     "basic": {
         "name": "Basic Support",
         "hours": "8x5 (Business Hours)",
-        "response_time": "24 hours",
+        "response_time": "Within 4 business hours (P1 critical), within 1 business day (email/standard)",
         "channels": ["Email"],
         "included": ["Bug fixes", "Critical issue resolution", "Email support"],
         "excluded": ["Feature requests", "Training", "Customization"],

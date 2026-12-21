@@ -72,15 +72,31 @@ class SLAEngine(BaseEngine):
         compliance = (context.get("industry_data") or {}).get("compliance_requirements", [])
         project_scale = str(context.get("project_scale") or "").strip().lower()
         pricing_tier = str((context.get("pricing_data") or {}).get("pricing_tier") or "").strip().lower()
-        is_lean = project_scale == "lean" or pricing_tier == "basic"
+        budget_range = str(context.get("budget_range") or "").strip().lower()
+        budget_amt = context.get("budget_amount")
+        currency = str(context.get("currency") or "INR").upper()
+        is_lean = (
+            project_scale == "lean"
+            or pricing_tier == "basic"
+            or (budget_range == "low" and not budget_amt)
+            or (
+                budget_amt is not None
+                and ((currency == "INR" and int(budget_amt) <= 600_000) or (currency == "USD" and int(budget_amt) <= 12_000))
+            )
+        )
+        include_credits = bool(context.get("include_service_credits"))
+        has_compliance = len(compliance) > 0
 
-        if is_lean and not compliance:
+        # Lean / basic proposals must keep business-hours SLA targets consistent
+        # with the Basic 8x5 support plan — domain compliance tags never upgrade
+        # a small-budget engagement into an enterprise 24x7 SLA.
+        if is_lean:
             lean_tiers = [
                 {
                     "priority": "critical",
                     "severity": "P1 — Critical",
-                    "description": "Website down or core ordering/booking unavailable",
-                    "response_time": "2 business hours",
+                    "description": "Production application down or core billing/checkout unavailable",
+                    "response_time": "Within 4 business hours",
                     "resolution_time": "8 business hours",
                     "notification": "Email + Phone",
                     "escalation": "Escalation to Tech Lead",
@@ -89,9 +105,9 @@ class SLAEngine(BaseEngine):
                 {
                     "priority": "high",
                     "severity": "P2 — High",
-                    "description": "Feature degraded with manual workaround available",
-                    "response_time": "4 business hours",
-                    "resolution_time": "1 business day",
+                    "description": "Major feature degraded with manual workaround available",
+                    "response_time": "8 business hours",
+                    "resolution_time": "2 business days",
                     "notification": "Email + Ticket",
                     "escalation": "Assigned developer queue",
                     "reporting": "Monthly maintenance summary",
@@ -99,20 +115,18 @@ class SLAEngine(BaseEngine):
                 {
                     "priority": "medium",
                     "severity": "P3 — Medium",
-                    "description": "Minor UI or content updates",
-                    "response_time": "1 business day",
+                    "description": "Non-critical bug, email inquiry, or minor UI adjustment",
+                    "response_time": "Within 1 business day",
                     "resolution_time": "3 business days",
                     "notification": "Email + Ticket",
                     "escalation": "Scheduled sprint backlog",
                     "reporting": "Next release notes",
                 },
             ]
-            return {
+            result = {
                 "uptime_guarantee": "99.5%",
-                "service_credits": {
-                    "below_99.5%": "10% monthly credit",
-                    "below_99.0%": "25% monthly credit",
-                },
+                "commitment_label": "Target",
+                "support_window": "8x5 (Business Hours)",
                 "sla_tiers": lean_tiers,
                 "amc_covered": [
                     "Bug fixes and defect triage across live web modules",
@@ -122,6 +136,7 @@ class SLAEngine(BaseEngine):
                 "amc_excluded": [
                     "Third-party domain, cloud hosting, SMS, or payment gateway fees",
                     "New feature modules or major redesigns outside agreed scope",
+                    "Direct database modifications or configuration edits performed outside the application",
                 ],
                 "preemptive_controls": [
                     "Automated HTTP uptime monitoring with instant email alerts",
@@ -132,20 +147,23 @@ class SLAEngine(BaseEngine):
                     "emergency": "Immediate with 2-hour notice for security patches",
                     "notice_period": "3 days for scheduled maintenance",
                 },
-                "compliance_sla": False,
+                "compliance_sla": has_compliance,
                 "reporting": "Monthly uptime & maintenance summary",
             }
+            if include_credits:
+                result["service_credits"] = {
+                    "below_99.5%": "10% monthly credit",
+                    "below_99.0%": "25% monthly credit",
+                }
+            return result
 
+        is_enterprise_sla = pricing_tier in ("premium", "enterprise") or complexity in ("high", "very_high")
         uptime_target = "99.95%" if complexity in ("high", "very_high") else "99.9%"
-        has_compliance = len(compliance) > 0
 
-        return {
+        result = {
             "uptime_guarantee": uptime_target,
-            "service_credits": {
-                "below_99.9%": "10% monthly credit",
-                "below_99.5%": "25% monthly credit",
-                "below_99.0%": "50% monthly credit",
-            },
+            "commitment_label": "Guarantee" if (is_enterprise_sla or include_credits) else "Target",
+            "support_window": "24x7" if is_enterprise_sla else "12x6 (Extended Hours)",
             "sla_tiers": [{"priority": k, **v} for k, v in SLA_TIERS.items()],
             "amc_covered": list(AMC_COVERED),
             "amc_excluded": list(AMC_EXCLUDED),
@@ -158,3 +176,10 @@ class SLAEngine(BaseEngine):
             "compliance_sla": has_compliance,
             "reporting": "Monthly SLA compliance report with uptime statistics",
         }
+        if is_enterprise_sla or include_credits:
+            result["service_credits"] = {
+                "below_99.9%": "10% monthly credit",
+                "below_99.5%": "25% monthly credit",
+                "below_99.0%": "50% monthly credit",
+            }
+        return result

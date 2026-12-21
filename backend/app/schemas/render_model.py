@@ -38,6 +38,7 @@ class RenderMetadata(BaseModel):
     version: str = "1.0"
     status: str = "Draft"
     proposal_id: str = ""
+    source: str = ""
 
 
 class RenderBranding(BaseModel):

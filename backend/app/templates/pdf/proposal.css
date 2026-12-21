@@ -208,8 +208,8 @@ body {
 .toc h2 {
   color: #1a365d;
   border-bottom: 2px solid #1a56db;
-  padding-bottom: 10px;
-  margin-bottom: 24px;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
   font-size: var(--fs-h2);
 }
 
@@ -219,8 +219,8 @@ body {
 }
 
 .toc li {
-  padding: 10px 0;
-  font-size: var(--fs-toc);
+  padding: 6px 0;
+  font-size: 10.5pt;
   color: #333;
 }
 
@@ -232,14 +232,14 @@ body {
 .toc li a::after {
   content: leader(".") "  " target-counter(attr(href url), page);
   color: #999;
-  font-size: var(--fs-toc);
+  font-size: 10.5pt;
 }
 
 .toc .toc-section {
   font-weight: 600;
   color: #1a365d;
-  margin-top: 6px;
-  padding-top: 12px;
+  margin-top: 2px;
+  padding-top: 7px;
   border-top: 1px solid #e5e7eb;
 }
 
@@ -315,6 +315,8 @@ body {
 
 .section li {
   margin-bottom: 4px;
+  page-break-inside: avoid;
+  break-inside: avoid;
 }
 
 /* Info box */
@@ -474,20 +476,25 @@ tr:nth-child(even) td {
 /* Conclusion */
 .conclusion {
   text-align: left;
-  padding: 28px 24px;
+  padding: 20px 22px;
   background: #fafbfc;
   border-radius: 6px;
   border: 1px solid #e5e7eb;
+  page-break-inside: avoid;
+  break-inside: avoid;
+  margin-bottom: 12px;
 }
 
 .conclusion h2 {
   border-bottom: 2px solid #1a56db;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   text-align: left;
 }
 
 .conclusion p, .conclusion ol, .conclusion ul {
   text-align: left;
+  orphans: 2;
+  widows: 2;
 }
 
 /* Call to action */
@@ -517,9 +524,11 @@ tr:nth-child(even) td {
   text-align: center;
   font-size: var(--fs-header-footer);
   color: #aaa;
-  margin-top: 40px;
-  padding-top: 12px;
+  margin-top: 18px;
+  padding-top: 10px;
   border-top: 1px solid #eee;
+  page-break-before: avoid;
+  break-before: avoid;
 }
 
 /* Executive KPI Strip */

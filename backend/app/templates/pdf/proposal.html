@@ -247,7 +247,7 @@
       <tr>
         <th>Layer</th>
         <th>Technologies</th>
-        {% if stack_alignment %}<th>RFP Alignment</th>{% endif %}
+        {% if stack_alignment %}<th>{{ "Requirement Alignment" if metadata.source == "manual" else "RFP Alignment" }}</th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -337,7 +337,7 @@
   </div>
   <p class="diagram-caption">Delivery Timeline Overview</p>
   {% endif %}
-  {% if timeline.rfp_deadlines %}
+  {% if timeline.rfp_deadlines and metadata.source != "manual" %}
   <h3>RFP Target Deadlines</h3>
   <table>
     <thead><tr><th>Milestone</th><th>Target Date</th><th>Mandatory</th></tr></thead>
@@ -436,7 +436,7 @@
 {% if key == "sla" and sla %}
 <div id="sec-sla" class="section">
   <h2>Service Level Agreement &amp; AMC Framework</h2>
-  {% if sla.uptime_guarantee %}<p><strong>Uptime Guarantee:</strong> {{ sla.uptime_guarantee }}</p>{% endif %}
+  {% if sla.uptime_guarantee %}<p><strong>Uptime {{ sla.commitment_label or "Guarantee" }}:</strong> {{ sla.uptime_guarantee }}</p>{% endif %}
   {% if sla.sla_tiers %}
   <table>
     <thead><tr><th>Priority</th><th>Description</th><th>Response Time</th><th>Resolution Time</th></tr></thead>
@@ -514,14 +514,14 @@
 
 {% if key == "terms" and terms %}
 <div id="sec-terms" class="section">
-  <h2>Terms, Governance &amp; Declaration</h2>
+  <h2>{% if metadata.source == "manual" %}Terms &amp; Governance{% else %}Terms, Governance &amp; Declaration{% endif %}</h2>
   {% if terms.assumptions %}<h3>Assumptions</h3><ul>{% for a in terms.assumptions %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}
   {% if terms.exclusions %}<h3>Cost Exclusions</h3><ul>{% for e in terms.exclusions %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
   {% if terms.amc_inclusions %}<h3>AMC Inclusions</h3><ul>{% for inc in terms.amc_inclusions %}<li>{{ inc }}</li>{% endfor %}</ul>{% endif %}
   {% if terms.amc_exclusions %}<h3>AMC Exclusions</h3><ul>{% for exc in terms.amc_exclusions %}<li>{{ exc }}</li>{% endfor %}</ul>{% endif %}
   {% if terms.confidentiality %}<h3>Confidentiality</h3><p>{{ terms.confidentiality }}</p>{% endif %}
   {% if terms.warranty %}<h3>Warranty</h3><p>{{ terms.warranty }}</p>{% endif %}
-  {% if terms.declaration %}<div class="declaration-box"><strong>Bidder Declaration:</strong> {{ terms.declaration }}</div>{% endif %}
+  {% if terms.declaration and metadata.source != "manual" %}<div class="declaration-box"><strong>Bidder Declaration:</strong> {{ terms.declaration }}</div>{% endif %}
   {% if not terms.assumptions and not terms.exclusions and not terms.amc_inclusions and not terms.confidentiality and not terms.warranty %}
   <h3>Assumptions</h3>
   <ul>
@@ -592,8 +592,9 @@
 
 {% endfor %}
 
+{% set footer_brand = metadata.company_name or metadata.prepared_by or "" %}
 <div class="footer-note">
-  <p>{{ metadata.company_name or "" }} — Confidential — This proposal is prepared exclusively for {{ metadata.prepared_for or metadata.client_name or "the client" }}</p>
+  <p>{% if footer_brand %}{{ footer_brand }} — {% endif %}Confidential — This proposal is prepared exclusively for {{ metadata.prepared_for or metadata.client_name or "the client" }}</p>
 </div>
 
 </body>

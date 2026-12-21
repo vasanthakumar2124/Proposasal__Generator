@@ -120,29 +120,26 @@ def _build_about_company(state: ProposalState) -> dict:
     )
 
     why: list[str] = []
-    req_desc = str(reqs.get("description") or "")
-    from app.rag.service import has_off_domain_jargon
-
-    for key in ("best_practices", "domain_insights"):
-        items = rag.get(key) or []
-        if isinstance(items, list):
-            clean_items = [
-                str(x).strip()
-                for x in items
-                if isinstance(x, str)
-                and str(x).strip()
-                and not has_off_domain_jargon(str(x), domain=domain, description=req_desc)
-            ]
-            why.extend(clean_items[:2])
+    if years:
+        why.append(f"{years}+ years of proven delivery across {solution_descriptor} systems")
+    if projects:
+        why.append(f"Track record of {projects}+ completed client implementations")
     if certs:
         why.append(f"Verified standards adherence ({', '.join(certs[:3])}) embedded into delivery")
     if techs:
         why.append(f"Proven production mastery across {', '.join(techs[:4])}")
+    req_desc = str(reqs.get("description") or "")
+    for bp in (rag.get("best_practices") or []):
+        bp_str = str(bp or "").strip()
+        if bp_str and _is_safe_delivery_practice(bp_str, domain, req_desc) and bp_str not in why:
+            why.append(bp_str)
+        if len(why) >= 4:
+            break
     for fallback_point in (
         f"Dedicated senior-led {solution_descriptor} delivery squad with direct stakeholder communication",
-        "Transparent sprint milestones, predictable fixed-scope pricing, and measurable SLAs",
-        "Full source-code ownership, documentation, and structured post-launch support",
-        "Security-by-design architecture with role-based access control and audit logging",
+        "Transparent sprint milestones, predictable fixed-scope pricing, and right-sized support targets",
+        "Full source-code ownership, documentation, and structured post-launch handover",
+        "Security-by-design architecture with role-based access control and clean audit traceability",
     ):
         if len(why) >= 4:
             break
@@ -154,6 +151,40 @@ def _build_about_company(state: ProposalState) -> dict:
         "experience": " ".join(exp_parts),
         "why_choose_us": why[:4],
     }
+
+
+_PROJECT_REQ_PREFIXES = (
+    "design ",
+    "ensure ",
+    "allow ",
+    "patients ",
+    "implementing patient",
+    "the system ",
+    "must ",
+    "should ",
+    "support patient",
+    "view invoices",
+    "submit payments",
+    "track insurance",
+)
+
+
+def _is_safe_delivery_practice(text: str, domain: str, description: str) -> bool:
+    """Allow vendor engineering delivery practices in Why Choose Us while blocking
+    project requirement imperatives, unverified percentages, and off-domain jargon."""
+    from app.rag.service import has_off_domain_jargon
+
+    clean = " ".join(str(text or "").split()).strip()
+    if not clean or len(clean) > 160:
+        return False
+    lower = clean.lower()
+    if "%" in lower or "call-center" in lower or "call center" in lower:
+        return False
+    if any(lower.startswith(prefix) for prefix in _PROJECT_REQ_PREFIXES):
+        return False
+    if has_off_domain_jargon(clean, domain=domain, description=description):
+        return False
+    return True
 
 
 def _generate_methodology(state: ProposalState, phases: list) -> dict | None:
@@ -337,13 +368,15 @@ def _merge_system_sections(final: dict, business_context: dict, state: ProposalS
                 }
 
     rag = state.get("rag_context") or {}
-    cs = rag.get("relevant_case_studies") or []
+    cp_case_studies = (state.get("company_profile") or {}).get("case_studies") or []
+    verified_flag = bool(state.get("has_verified_case_studies") or state.get("past_proposal_chunks") or cp_case_studies)
+    cs = cp_case_studies if cp_case_studies else (rag.get("relevant_case_studies") or [] if verified_flag else [])
     if isinstance(cs, list) and cs and not final.get("case_studies"):
         final["case_studies"] = [
             c
             if isinstance(c, dict)
             else {
-                "title": (str(c).split(".")[0][:60] or "Case Study"),
+                "title": _word_safe_title(str(c).split(".")[0], 72) or "Verified Case Study",
                 "description": str(c),
             }
             for c in cs[:2]
@@ -351,6 +384,14 @@ def _merge_system_sections(final: dict, business_context: dict, state: ProposalS
 
     if not final.get("about_company"):
         final["about_company"] = _build_about_company(state)
+
+
+def _word_safe_title(text: str, limit: int = 72) -> str:
+    clean = " ".join(str(text or "").split()).strip()
+    if len(clean) <= limit:
+        return clean
+    truncated = clean[:limit].rsplit(" ", 1)[0].strip()
+    return truncated or clean[:limit]
 
 
 def _merge_rfp_traceability(final: dict, state: ProposalState) -> None:
@@ -412,6 +453,16 @@ def finalizer_node(state: ProposalState) -> ProposalState:
     _merge_system_sections(final, business_context, state)
     _merge_rfp_traceability(final, state)
 
+    source_type = (
+        state.get("source_type")
+        or (state.get("normalized_context") or {}).get("source")
+        or ("rfp" if (state.get("requirements") or {}).get("compliance_matrix") else "manual")
+    )
+    if source_type == "manual" and isinstance(final.get("terms"), dict):
+        final["terms"].pop("declaration", None)
+    if source_type == "manual":
+        final.pop("case_studies", None) if not state.get("has_verified_case_studies") and not (state.get("company_profile") or {}).get("case_studies") else None
+
     diagrams = business_context.get("diagram_data", {})
     if diagrams:
         final["diagram_data"] = {
@@ -440,6 +491,11 @@ def business_engines_node(state: ProposalState) -> ProposalState:
     logger.info("Running business engines")
     reqs = state.get("requirements", {}) or {}
     engine_input = {
+        "source": (
+            state.get("source_type")
+            or (state.get("normalized_context") or {}).get("source")
+            or ("rfp" if reqs.get("compliance_matrix") else "manual")
+        ),
         "domain": reqs.get("domain", "custom"),
         "project_type": reqs.get("project_type", "web_app"),
         "description": reqs.get("description", ""),
@@ -490,6 +546,7 @@ def rag_node(state: ProposalState) -> ProposalState:
         ingest_pipeline.seed_default_knowledge()
         rag_chunks = []
         case_study_chunks = []
+        verified_case_study_chunks = []
         past_win_chunks = []
         seen_chunks: set[str] = set()
         query = f"{domain} {project_type} {description}"
@@ -520,6 +577,7 @@ def rag_node(state: ProposalState) -> ProposalState:
                                 rag_chunks.append(r.content)
                                 if coll == "case_studies":
                                     case_study_chunks.append(r.content)
+                                    verified_case_study_chunks.append(r.content)
 
                     results = qdrant_service.search(
                         query,
@@ -537,11 +595,16 @@ def rag_node(state: ProposalState) -> ProposalState:
                             strict_industry=True,
                         ):
                             continue
+                        if coll == "case_studies":
+                            # Keep unverified seeded global case studies in case_study_chunks
+                            # for RAG inspection, without marking has_verified_case_studies=True.
+                            if r.content not in seen_chunks:
+                                seen_chunks.add(r.content)
+                                case_study_chunks.append(r.content)
+                            continue
                         if r.content not in seen_chunks:
                             seen_chunks.add(r.content)
                             rag_chunks.append(r.content)
-                            if coll == "case_studies":
-                                case_study_chunks.append(r.content)
                 except Exception as e:
                     logger.warning("RAG search failed for collection %s: %s", coll, e)
             # Past-wins grounding: the org's own won proposals, scoped to the
@@ -573,6 +636,11 @@ def rag_node(state: ProposalState) -> ProposalState:
         state["rag_chunks"] = rag_chunks[:12]
         state["case_study_chunks"] = case_study_chunks[:3]
         state["past_proposal_chunks"] = past_win_chunks
+        state["has_verified_case_studies"] = bool(
+            verified_case_study_chunks
+            or past_win_chunks
+            or (state.get("company_profile") or {}).get("case_studies")
+        )
     except Exception as e:
         logger.warning("Qdrant search failed, using empty RAG: %s", e)
         state["rag_chunks"] = []

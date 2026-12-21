@@ -182,6 +182,8 @@ def normalize_proposal(proposal: dict) -> dict:
     # Build metadata from raw DB document fields if not already present
     req_client_name = (proposal.get("requirements") or {}).get("client_name") if isinstance(proposal.get("requirements"), dict) else ""
     resolved_client = str(proposal.get("client_name") or req_client_name or "").strip()
+    gen_meta = proposal.get("generation_metadata") if isinstance(proposal.get("generation_metadata"), dict) else {}
+    resolved_source = str(proposal.get("source") or gen_meta.get("source") or "").strip().lower()
     if "metadata" not in proposal or not proposal["metadata"]:
         proposal["metadata"] = {
             "proposal_title": proposal.get("title", "Proposal"),
@@ -194,10 +196,13 @@ def normalize_proposal(proposal: dict) -> dict:
             "version": str(proposal.get("version", "1.0")),
             "status": proposal.get("status", "Draft"),
             "currency": currency,
+            **({"source": resolved_source} if resolved_source else {}),
         }
     else:
         proposal["metadata"].setdefault("company_logo", _encode_logo(proposal.get("company_logo", "")))
         proposal["metadata"].setdefault("currency", currency)
+        if resolved_source and not proposal["metadata"].get("source"):
+            proposal["metadata"]["source"] = resolved_source
         if not proposal["metadata"].get("company_name"):
             proposal["metadata"]["company_name"] = proposal.get("company_name") or ""
         if not proposal["metadata"].get("client_name") and resolved_client:
@@ -213,6 +218,18 @@ def normalize_proposal(proposal: dict) -> dict:
             for key, value in sections.items():
                 if key not in proposal:
                     proposal[key] = value
+
+    # Clean redundant "Step N — " prefixes on numbered next_steps lists and strip
+    # tender-only declarations from manual project briefs.
+    conc = proposal.get("conclusion")
+    if isinstance(conc, dict) and isinstance(conc.get("next_steps"), list):
+        conc["next_steps"] = [
+            re.sub(r"^(?:step\s*\d+\s*[:—\-–.]\s+|\d+[.)]\s+)", "", str(s), flags=re.I).strip()
+            for s in conc["next_steps"]
+        ]
+    meta_source = str((proposal.get("metadata") or {}).get("source") or "").strip().lower()
+    if meta_source == "manual" and isinstance(proposal.get("terms"), dict):
+        proposal["terms"].pop("declaration", None)
 
     # Flatten diagram_data into top-level keys before normalizing sections
     diagram_data = proposal.pop("diagram_data", None)
@@ -329,9 +346,15 @@ def _normalize_section_dict(proposal: dict, key: str, data: dict) -> None:
     elif key == "sla":
         proposal[key] = {
             "uptime_guarantee": data.get("uptime_guarantee", ""),
+            **({"commitment_label": data["commitment_label"]} if data.get("commitment_label") else {}),
+            **({"support_window": data["support_window"]} if data.get("support_window") else {}),
             "sla_tiers": data.get("sla_tiers", []),
             "service_credits": data.get("service_credits", {}),
             "maintenance_windows": data.get("maintenance_windows", {}),
+            **({"preemptive_controls": data["preemptive_controls"]} if data.get("preemptive_controls") else {}),
+            **({"amc_covered": data["amc_covered"]} if data.get("amc_covered") else {}),
+            **({"amc_excluded": data["amc_excluded"]} if data.get("amc_excluded") else {}),
+            **({"reporting": data["reporting"]} if data.get("reporting") else {}),
         }
     elif key == "project_overview":
         proposal["client_understanding"] = {
