@@ -7,6 +7,9 @@ Return strict JSON with this exact shape:
 {
   "title": "short RFP/project title",
   "client_name": "issuing organization if stated, else \"\"",
+  "budget_amount": "integer estimated contract value/budget if stated, else null",
+  "budget_currency": "INR|USD|null — currency of stated budget, else null",
+  "target_duration_weeks": "integer implementation duration in weeks if stated, else null",
   "deadlines": [
     {"name": "submission deadline name", "date": "YYYY-MM-DD or as stated", "mandatory": true}
   ],

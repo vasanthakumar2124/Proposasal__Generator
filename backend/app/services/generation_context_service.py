@@ -21,6 +21,11 @@ import logging
 from datetime import date
 
 from app.agents.requirement_agent import RequirementAgent
+from app.engines.constraint_parser import (
+    derive_project_scale,
+    extract_constraints_from_text,
+    parse_core_features_answer,
+)
 from app.llm import llm_client
 
 requirement_agent = RequirementAgent(llm_client)
@@ -86,6 +91,72 @@ def detect_project_type(text: str, selected: str | None = None) -> str | None:
     return None
 
 
+def _coerce_optional_int(value) -> int | None:
+    if value in (None, "", False):
+        return None
+    try:
+        n = int(round(float(str(value).replace(",", "").strip())))
+        return n if n > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _apply_answers_to_requirements(requirements: dict, answers: dict | None) -> dict:
+    """Fold structured clarification answers into requirements and parse numeric constraints."""
+    if not answers:
+        return requirements
+    updated = dict(requirements)
+    if answers.get("target_audience"):
+        updated["target_audience"] = str(answers["target_audience"]).strip()
+    if answers.get("technical_context"):
+        updated["technical_context"] = str(answers["technical_context"]).strip()
+    if answers.get("description"):
+        updated["description"] = str(answers["description"]).strip()
+    if answers.get("core_features"):
+        parsed_feats = parse_core_features_answer(answers["core_features"])
+        if parsed_feats:
+            updated["core_features"] = parsed_feats
+
+    clarification_bits = []
+    if answers.get("budget_range"):
+        clarification_bits.append(f"budget {answers['budget_range']}")
+    if answers.get("timeline_constraint"):
+        clarification_bits.append(f"timeline {answers['timeline_constraint']}")
+    if answers.get("budget_amount"):
+        clarification_bits.append(f"budget {answers['budget_amount']}")
+    if answers.get("target_duration_weeks"):
+        clarification_bits.append(f"{answers['target_duration_weeks']} weeks")
+
+    if clarification_bits:
+        parsed = extract_constraints_from_text(
+            " ".join(clarification_bits),
+            core_features=updated.get("core_features") or [],
+            domain=str(updated.get("domain") or "custom"),
+        )
+        if parsed.get("budget_amount") is not None:
+            updated["budget_amount"] = parsed["budget_amount"]
+            updated["budget_currency"] = parsed["budget_currency"] or updated.get("budget_currency") or "INR"
+            updated["budget_range"] = parsed["budget_range"]
+        elif answers.get("budget_range"):
+            updated["budget_range"] = parsed.get("budget_range") or str(answers["budget_range"]).strip()
+
+        if parsed.get("target_duration_weeks") is not None:
+            updated["target_duration_weeks"] = parsed["target_duration_weeks"]
+            updated["timeline_constraint"] = parsed["timeline_constraint"]
+        elif answers.get("timeline_constraint"):
+            updated["timeline_constraint"] = parsed.get("timeline_constraint") or str(answers["timeline_constraint"]).strip()
+
+    updated["project_scale"] = derive_project_scale(
+        budget_amount=updated.get("budget_amount"),
+        budget_currency=updated.get("budget_currency"),
+        budget_range=updated.get("budget_range"),
+        target_duration_weeks=updated.get("target_duration_weeks"),
+        core_features=updated.get("core_features") or [],
+        domain=str(updated.get("domain") or "custom"),
+    )
+    return updated
+
+
 def normalize_requirements_dict(requirements: dict) -> dict:
     """Shape-validate extracted requirements into the exact RequirementAgent
     output schema (the one the writer and engines consume), filling safe
@@ -93,10 +164,7 @@ def normalize_requirements_dict(requirements: dict) -> dict:
     normalized = dict(requirements or {})
     normalized.pop("_fallback", None)
 
-    core_features = normalized.get("core_features") or []
-    if not isinstance(core_features, list):
-        core_features = [str(core_features)]
-    normalized["core_features"] = [str(f) for f in core_features]
+    normalized["core_features"] = parse_core_features_answer(normalized.get("core_features"))
 
     for key in (
         "project_name", "domain", "project_domain_description", "description",
@@ -105,11 +173,29 @@ def normalize_requirements_dict(requirements: dict) -> dict:
         if key not in normalized or normalized.get(key) is None:
             normalized[key] = ""
 
-    for key, default in (("project_type", "web_app"), ("timeline_constraint", "normal")):
-        if not normalized.get(key):
-            normalized[key] = default
+    if not normalized.get("project_type"):
+        normalized["project_type"] = "web_app"
+    # Keep timeline_constraint and budget_range empty when unstated so gap checks
+    # do not misclassify ungrounded defaults as client-provided answers.
+    raw_tl = normalized.get("timeline_constraint")
+    normalized["timeline_constraint"] = "" if raw_tl in (None, "null", "None") else str(raw_tl)
+    raw_br = normalized.get("budget_range")
+    normalized["budget_range"] = "" if raw_br in (None, "null", "None") else str(raw_br)
 
-    normalized["budget_range"] = str(normalized.get("budget_range") or "")
+    normalized["budget_amount"] = _coerce_optional_int(normalized.get("budget_amount"))
+    normalized["target_duration_weeks"] = _coerce_optional_int(normalized.get("target_duration_weeks"))
+    raw_cur = normalized.get("budget_currency")
+    normalized["budget_currency"] = "" if raw_cur in (None, "null", "None") else str(raw_cur).upper()
+
+    if not normalized.get("project_scale"):
+        normalized["project_scale"] = derive_project_scale(
+            budget_amount=normalized["budget_amount"],
+            budget_currency=normalized["budget_currency"] or None,
+            budget_range=normalized["budget_range"],
+            target_duration_weeks=normalized["target_duration_weeks"],
+            core_features=normalized["core_features"],
+            domain=str(normalized.get("domain") or "custom"),
+        )
 
     if not normalized.get("project_name"):
         normalized["project_name"] = "Software Project"
@@ -177,20 +263,29 @@ def classify_manual_requirements(
         "" if requirements.get("target_audience") else "who will use the product was not stated")
 
     timeline = str(requirements.get("timeline_constraint") or "")
-    if _text_mentions(text, ["urgent", "asap", "immediately", "soon", "2 weeks", "4 weeks", "6 weeks"]):
-        add("timeline_constraint", timeline or "urgent", "explicit", "deadline language present in input")
+    target_weeks = requirements.get("target_duration_weeks")
+    if target_weeks or _text_mentions(
+        text, ["urgent", "asap", "immediately", "soon", "week", "weeks", "month", "months", "day", "days", "deadline", "quarter", "timeline"]
+    ):
+        label = f"{target_weeks} weeks ({timeline or 'stated'})" if target_weeks else (timeline or "urgent")
+        add("timeline_constraint", label, "explicit", "delivery timeline stated in input")
     elif timeline:
         add("timeline_constraint", timeline, "inferred", f"value '{timeline}' assumed from context")
     else:
-        add("timeline_constraint", "", "missing", "no timeline stated - engines default to 'normal'")
+        add("timeline_constraint", "", "missing", "no timeline stated - ask client or use lean default")
 
     budget = str(requirements.get("budget_range") or "")
-    if _text_mentions(text, ["budget", "$", "usd", "eur", "inr", "cost", "priced"]):
-        add("budget_range", budget or "mid", "explicit", "budget language present in input")
+    budget_amt = requirements.get("budget_amount")
+    if budget_amt or _text_mentions(
+        text, ["budget", "$", "usd", "eur", "inr", "rs.", "rs ", "₹", "lakh", "lak ", "laks", "lac", "crore", "cost", "priced"]
+    ):
+        cur = requirements.get("budget_currency") or "INR"
+        label = f"{cur} {budget_amt:,} ({budget or 'stated'})" if budget_amt else (budget or "mid")
+        add("budget_range", label, "explicit", "budget constraint stated in input")
     elif budget:
         add("budget_range", budget, "inferred", f"value '{budget}' assumed from context")
     else:
-        add("budget_range", "", "missing", "no budget stated - engines default to 'mid'")
+        add("budget_range", "", "missing", "no budget stated - ask client or use lean default")
 
     tech = str(requirements.get("technical_context") or "")
     add("technical_context", tech,
@@ -204,15 +299,22 @@ def find_manual_conflicts(requirements: dict) -> list[RequirementConflict]:
     conflicts: list[RequirementConflict] = []
     timeline = str(requirements.get("timeline_constraint") or "")
     budget = str(requirements.get("budget_range") or "")
+    target_weeks = requirements.get("target_duration_weeks")
+    features = requirements.get("core_features") or []
 
-    if timeline == "urgent":
+    # A 6-10 week delivery for a lean low-budget MVP (<= 5 features) is normal;
+    # only warn when duration is extremely compressed (< 4 weeks) or scope is large.
+    is_extreme_rush = (target_weeks is not None and int(target_weeks) < 4) or (
+        timeline == "urgent" and target_weeks is None
+    )
+    if timeline == "urgent" and (is_extreme_rush or len(features) > 5):
         if budget == "low":
             conflicts.append(RequirementConflict(
                 conflict_type="timeline_budget_mismatch",
                 source_a="budget_range", source_b="timeline_constraint",
-                description="The project is marked urgent but the budget is low - rush delivery on a "
-                            "constrained budget is unrealistic and should be confirmed before quoting.",
-                severity="high",
+                description="The project has an aggressive timeline with constrained budget/scope - "
+                            "prioritize MVP features before quoting.",
+                severity="high" if is_extreme_rush else "medium",
             ))
         elif budget in ("mid", ""):
             conflicts.append(RequirementConflict(
@@ -223,7 +325,7 @@ def find_manual_conflicts(requirements: dict) -> list[RequirementConflict]:
                 severity="medium",
             ))
 
-    if budget == "low" and len(requirements.get("core_features") or []) > 5:
+    if budget == "low" and len(features) > 6:
         conflicts.append(RequirementConflict(
             conflict_type="scope_budget_mismatch",
             source_a="core_features", source_b="budget_range",
@@ -275,19 +377,33 @@ def build_missing_questions(
     questions: list[MissingInfoQuestion] = []
     description = str(requirements.get("description") or "").strip()
     features = requirements.get("core_features") or []
+    has_features = len(features) >= 2
+    has_timeline = bool(requirements.get("target_duration_weeks") or requirements.get("timeline_constraint"))
+    has_budget = bool(requirements.get("budget_amount") or requirements.get("budget_range"))
+    has_desc = len(description.split()) >= 10
+
+    # If the user already provided a well-specified prompt (budget + timeline + >=2 features + description),
+    # skip clarification Q&A completely so generation runs smoothly with zero friction.
+    if not rfp_context and has_features and has_timeline and has_budget and has_desc:
+        return []
+
     present = {
-        "core_features": bool(features),
-        "timeline_constraint": bool(requirements.get("timeline_constraint")),
-        "budget_range": bool(requirements.get("budget_range")),
+        "core_features": has_features,
+        "timeline_constraint": has_timeline,
+        "budget_range": has_budget,
         "target_audience": bool(requirements.get("target_audience")),
         "technical_context": bool(requirements.get("technical_context")),
-        "description": len(description.split()) >= 10,
+        "description": has_desc,
     }
 
     # RFP docs give us description + features already; ask only for what an RFP
-    # normally omits.
+    # normally omits (and skip budget/timeline if already extracted from the tender).
     for item in MISSING_QUESTIONS:
-        if rfp_context and item["id"] in ("core_features", "description", "timeline_constraint"):
+        if rfp_context and item["id"] in ("core_features", "description"):
+            continue
+        if rfp_context and item["id"] == "timeline_constraint" and has_timeline:
+            continue
+        if rfp_context and item["id"] == "budget_range" and has_budget:
             continue
         if not present.get(item["id"], False):
             questions.append(MissingInfoQuestion(
@@ -443,6 +559,7 @@ def analyze_manual(
     decisions = decisions or {}
     requirements = requirement_agent.extract(client_input, domain, project_type)
     requirements = normalize_requirements_dict(requirements)
+    requirements = _apply_answers_to_requirements(requirements, answers)
 
     if domain:
         requirements["domain"] = domain
@@ -506,9 +623,13 @@ def rfp_to_requirements(extraction: dict) -> dict:
         " ".join(str(c.get("clause", "")) for c in clauses),
     ])
 
-    timeline = "normal"
-    if any(any(k in str(d.get("date", "")).lower() for k in ("2024", "2025", "2026")) for d in deadlines):
-        timeline = "urgent" if deadlines else "normal"
+    timeline = str(extraction.get("timeline_constraint") or "")
+    target_weeks = extraction.get("target_duration_weeks")
+    if not timeline:
+        if target_weeks:
+            timeline = "urgent" if int(target_weeks) <= 10 else ("normal" if int(target_weeks) <= 26 else "flexible")
+        elif any(any(k in str(d.get("date", "")).lower() for k in ("2024", "2025", "2026", "2027")) for d in deadlines):
+            timeline = "urgent" if deadlines else ""
 
     requirements = {
         "project_name": str(extraction.get("title") or "RFP Project"),
@@ -525,7 +646,11 @@ def rfp_to_requirements(extraction: dict) -> dict:
         "core_features": [str(r.get("description", "")) for r in reqs[:10]],
         "target_audience": "",
         "timeline_constraint": timeline,
-        "budget_range": "",
+        "target_duration_weeks": target_weeks,
+        "budget_range": str(extraction.get("budget_range") or ""),
+        "budget_amount": extraction.get("budget_amount"),
+        "budget_currency": extraction.get("budget_currency") or "",
+        "project_scale": extraction.get("project_scale") or "",
         "technical_context": "",
         "additional_notes": (
             "; ".join(str(n) for n in notes[:3])
@@ -565,10 +690,18 @@ def classify_rfp_requirements(extraction: dict) -> list[RequirementTrace]:
             confidence="explicit",
             note=f"mandatory={d.get('mandatory', False)}",
         ))
-    traces.append(RequirementTrace(
-        field="budget_range", value="", source="rfp", confidence="missing",
-        note="RFPs rarely state a budget - confirm directly",
-    ))
+    budget_amt = extraction.get("budget_amount")
+    if budget_amt:
+        cur = extraction.get("budget_currency") or "INR"
+        traces.append(RequirementTrace(
+            field="budget_range", value=f"{cur} {int(budget_amt):,}", source="rfp", confidence="explicit",
+            note="extracted from RFP document",
+        ))
+    else:
+        traces.append(RequirementTrace(
+            field="budget_range", value="", source="rfp", confidence="missing",
+            note="RFPs rarely state a budget - confirm directly",
+        ))
     traces.append(RequirementTrace(
         field="target_audience", value="", source="rfp", confidence="missing",
         note="End users are rarely named in the RFP - confirm directly",
@@ -660,10 +793,11 @@ def analyze_rfp(
     compliance_matrix = rfp_doc.get("compliance_matrix") or {}
 
     requirements = normalize_requirements_dict(rfp_to_requirements(extraction))
+    requirements = _apply_answers_to_requirements(requirements, answers)
     traceability = classify_rfp_requirements(extraction)
     conflicts = find_rfp_conflicts(extraction, compliance_matrix)
     missing_information = build_missing_questions(requirements, source="rfp", rfp_context=True)
-    if not (extraction.get("deadlines") or []):
+    if not (extraction.get("deadlines") or []) and not requirements.get("target_duration_weeks"):
         missing_information.append(MissingInfoQuestion(
             id="timeline_deadline",
             field="timeline_constraint",
