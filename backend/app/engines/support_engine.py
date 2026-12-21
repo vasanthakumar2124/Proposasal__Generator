@@ -50,7 +50,11 @@ class SupportEngine(BaseEngine):
         if tier not in SUPPORT_TIERS:
             tier = "standard"
 
-        recommended = SUPPORT_TIERS[tier]
+        recommended = dict(SUPPORT_TIERS[tier])
+        if pricing.get("monthly_cost"):
+            recommended["monthly_cost"] = pricing["monthly_cost"]
+        if pricing.get("currency"):
+            recommended["currency"] = pricing["currency"]
         all_tiers = [v for k, v in SUPPORT_TIERS.items()]
 
         return {

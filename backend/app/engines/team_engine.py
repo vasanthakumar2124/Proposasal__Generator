@@ -28,6 +28,13 @@ TEAM_SCALING = {
     },
 }
 
+LEAN_ROLE_OVERRIDES = [
+    {"role": "tech_lead", "title": "Tech Lead / Backend Developer", "seniority": "Senior", "allocation": "full_time"},
+    {"role": "frontend_dev", "title": "Frontend Developer", "seniority": "Senior", "allocation": "full_time"},
+    {"role": "uiux_designer", "title": "UI/UX Designer", "seniority": "Mid-Senior", "allocation": "part_time"},
+    {"role": "qa_engineer", "title": "QA & Deployment Engineer", "seniority": "Mid-Senior", "allocation": "part_time"},
+]
+
 
 class TeamEngine(BaseEngine):
     name = "team"
@@ -35,6 +42,20 @@ class TeamEngine(BaseEngine):
     def run(self, context: dict) -> dict:
         modules = (context.get("module_data") or {}).get("modules", [])
         complexity = (context.get("industry_data") or {}).get("complexity", "medium")
+        project_scale = str(context.get("project_scale") or "").strip().lower()
+        pricing_tier = str((context.get("pricing_data") or {}).get("pricing_tier") or "").strip().lower()
+        budget_range = str(context.get("budget_range") or "").strip().lower()
+
+        is_lean = project_scale == "lean" or (pricing_tier == "basic" and budget_range == "low")
+        if is_lean:
+            members = [dict(m) for m in LEAN_ROLE_OVERRIDES]
+            return {
+                "team_size": len(members),
+                "team_scale": "small",
+                "team_description": "Focused 4-member delivery pod suited for lean MVP scope and timeline",
+                "team_members": members,
+                "roles": [m["title"] for m in members],
+            }
 
         module_count = len(modules)
         if module_count <= 4 or complexity == "low":

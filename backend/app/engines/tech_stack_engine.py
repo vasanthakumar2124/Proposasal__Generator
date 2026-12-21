@@ -150,8 +150,22 @@ class TechStackEngine(BaseEngine):
         project_type = self._resolve_project_type(context.get("project_type", "web_app"))
         template = copy.deepcopy(STACK_TEMPLATES.get(project_type, STACK_TEMPLATES["web_app"]))
         signals = self._collect_signals(context)
+        budget_amt = context.get("budget_amount")
+        currency = str(context.get("currency") or context.get("budget_currency") or "INR").upper()
+        project_scale = str(context.get("project_scale") or "").strip().lower()
+        budget_range = str(context.get("budget_range") or "").strip().lower()
+        is_lean = (
+            project_scale == "lean"
+            or (budget_range == "low" and not budget_amt)
+            or (
+                budget_amt is not None
+                and ((currency == "INR" and int(budget_amt) <= 600_000) or (currency == "USD" and int(budget_amt) <= 12_000))
+            )
+        )
+
         mandate_flags = self._apply_rfp_mandates(template, signals, project_type)
-        overlay_flags = self._apply_domain_overlays(template, signals)
+        overlay_flags = self._apply_domain_overlays(template, signals, is_lean=is_lean)
+        self._apply_scale_simplification(template, signals, project_type=project_type, is_lean=is_lean)
         flags = {**mandate_flags, **overlay_flags}
 
         flat_stack = [item for items in template.values() for item in items]
@@ -159,7 +173,7 @@ class TechStackEngine(BaseEngine):
         rationale = self._rationale(context, template, flat_stack)
 
         complexity = str((context.get("industry_data") or {}).get("complexity", "medium")).lower()
-        arch_pattern, api_style, deploy_strategy = self._describe_architecture(flags, complexity)
+        arch_pattern, api_style, deploy_strategy = self._describe_architecture(flags, complexity, is_lean=is_lean)
 
         return {
             "technology_stack": template,
@@ -395,15 +409,66 @@ class TechStackEngine(BaseEngine):
         }
 
     @staticmethod
-    def _apply_domain_overlays(template: dict, signals: str) -> dict[str, bool]:
-        has_realtime = any(
-            k in signals
-            for k in ("traffic", "telemetry", "sensor", "iot", "real-time", "realtime", "mqtt", "websocket", "corridor", "gps", "live monitor", "stream")
+    def _apply_scale_simplification(
+        template: dict,
+        signals: str,
+        *,
+        project_type: str,
+        is_lean: bool,
+    ) -> None:
+        has_inr = any(k in signals for k in ("inr", "rupee", "₹", "rs.", "upi", "razorpay", "payu", "cashfree"))
+        has_ordering = any(k in signals for k in ("order", "checkout", "payment", "cart", "booking"))
+        if has_inr and has_ordering:
+            backend = template.setdefault("backend", [])
+            _remove_by_prefix(backend, ("stripe",))
+            if project_type in ("saas", "ecommerce", "web_app") and not any(
+                "razorpay" in str(i.get("name", "")).lower() for i in backend
+            ):
+                _add_unique(backend, {
+                    "name": "Razorpay / UPI",
+                    "category": "Payments",
+                    "description": "Indian UPI, card, and NetBanking payment gateway with webhook verification",
+                })
+
+        if not is_lean:
+            return
+
+        cloud = template.setdefault("cloud", [])
+        if not any(k in signals for k in (" aws ", "amazon web services", "azure", "gcp", "google cloud", "meghraj", "on-prem")):
+            _remove_by_prefix(cloud, ("aws /", "docker"))
+            cloud.insert(0, {
+                "name": "Managed Cloud Hosting (Render / Railway / VPS)",
+                "category": "Hosting",
+                "description": "Zero-ops managed container & PostgreSQL hosting suited for lean budgets",
+            })
+
+        devops = template.setdefault("devops", [])
+        if "terraform" not in signals:
+            _remove_by_prefix(devops, ("terraform",))
+        if "prometheus" not in signals and "grafana" not in signals:
+            _remove_by_prefix(devops, ("prometheus",))
+            _add_unique(devops, {
+                "name": "Uptime & Error Monitoring",
+                "category": "Observability",
+                "description": "Lightweight health checks and crash alerts without heavy infra overhead",
+            })
+
+        database = template.setdefault("database", [])
+        if "elasticsearch" not in signals:
+            _remove_by_prefix(database, ("elasticsearch",))
+
+    @staticmethod
+    def _apply_domain_overlays(template: dict, signals: str, *, is_lean: bool = False) -> dict[str, bool]:
+        strict_telemetry_kw = ("traffic", "telemetry", "sensor", "iot", "mqtt", "corridor", "gps", "live monitor", "stream")
+        has_realtime = any(k in signals for k in strict_telemetry_kw) or (
+            not is_lean and any(k in signals for k in ("real-time", "realtime", "websocket"))
         )
         has_vision = any(k in signals for k in ("camera", "cctv", "anpr", "video", "computer vision", "ocr", "object detection"))
         has_genai = any(k in signals for k in ("llm", "rag", "chatbot", "generative ai", "copilot", "nlp", "embeddings", "semantic search", "agent"))
         has_healthcare = any(k in signals for k in ("healthcare", "patient", "ehr", "emr", "fhir", "hl7", "hipaa", "clinical"))
-        has_erp_finance = any(k in signals for k in ("erp", "accounting", "ledger", "payroll", "inventory", "invoice", "crm", "procurement"))
+        has_erp_finance = (not is_lean) and any(
+            k in signals for k in ("erp", "accounting", "ledger", "payroll", "inventory", "invoice", "crm", "procurement")
+        )
 
         if has_realtime:
             _add_unique(
@@ -460,21 +525,23 @@ class TechStackEngine(BaseEngine):
         }
 
     @staticmethod
-    def _describe_architecture(flags: dict[str, bool], complexity: str) -> tuple[str, str, str]:
+    def _describe_architecture(flags: dict[str, bool], complexity: str, *, is_lean: bool = False) -> tuple[str, str, str]:
         if flags["realtime"]:
             arch = "Event-Driven Clean Architecture with Time-Series & Streaming Pipelines"
             api = "RESTful OpenAPI + WebSocket / MQTT Real-Time Telemetry"
         elif flags["healthcare"]:
             arch = "HIPAA-Aligned Modular Clean Architecture with Strict Audit Isolation"
             api = "RESTful OpenAPI + HL7 FHIR Clinical Endpoints"
-        elif complexity in ("high", "very_high"):
+        elif complexity in ("high", "very_high") and not is_lean:
             arch = "Clean Architecture with Domain-Driven Modular Services"
             api = "RESTful OpenAPI with Role-Based Access Control"
         else:
             arch = "Modular Clean Architecture with Domain Separation"
             api = "RESTful OpenAPI with Role-Based Access Control"
 
-        if complexity in ("high", "very_high"):
+        if is_lean:
+            deploy = "Managed Cloud Web & Database Deployment with Automated CI/CD"
+        elif complexity in ("high", "very_high"):
             deploy = "High-Availability Containerized Cluster with Automated CI/CD"
         else:
             deploy = "Containerized Cloud Deployment (Docker + Automated CI/CD)"

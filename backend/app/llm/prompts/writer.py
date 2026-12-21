@@ -91,7 +91,8 @@ Business Analysis:
 
 Rules:
 - Output ONLY the batch sections listed above. No extra top-level keys.
-- Use ONLY numbers, currencies, team sizes, timelines (exact timeline_weeks / timeline_months), and technologies from canonical_facts and Business Analysis — never contradict Technology Stack (e.g. never write Node.js when FastAPI is listed) or Timeline weeks.
+- Use ONLY numbers, currencies, team sizes, timelines (exact timeline_weeks / timeline_months), and technologies from canonical_facts and Business Analysis — copy pre-formatted currency strings (one_time_cost_formatted, monthly_cost_formatted, five_year_tco_formatted, timeline_summary) verbatim without rewriting digits, and never contradict Technology Stack (e.g. never write Node.js when FastAPI is listed) or Timeline weeks.
+- If optional_phase2_modules are listed in canonical_facts, frame them strictly as optional Phase 2 enhancements outside the core one-time quote.
 - Default to Indian Rupees (₹ / INR) with Indian numbering (Lakhs/Crores or ₹XX,XX,XXX) matching the
   Business Analysis currency; never output US Dollar ($) figures when Business Analysis uses INR.
 - Never use placeholders like "TBD", "Not Specified", or "N/A".
