@@ -111,6 +111,7 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     LOG_FORMAT: str = "json"
     ENABLE_AUDIT_LOG: bool = True
+    INLINE_GENERATION: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -178,17 +178,32 @@ async def generate_for_project(
         normalized_context=body.normalized_context,
     )
     try:
-        generate_proposal_task.delay(
-            doc["_id"],
-            client_input,
-            org_id,
-            ctx.user.id,
-            body.domain,
-            body.project_type,
-            getattr(project, "client_id", None),
-            body.normalized_context,
-        )
-        logger.info("Proposal %s for project %s enqueued to celery", doc["_id"], project_id)
+        from app.config.settings import settings
+        if settings.INLINE_GENERATION:
+            from app.workers.tasks import schedule_inline_generation
+            schedule_inline_generation(
+                doc["_id"],
+                client_input,
+                org_id,
+                ctx.user.id,
+                body.domain,
+                body.project_type,
+                getattr(project, "client_id", None),
+                body.normalized_context,
+            )
+            logger.info("Proposal %s for project %s scheduled inline", doc["_id"], project_id)
+        else:
+            generate_proposal_task.delay(
+                doc["_id"],
+                client_input,
+                org_id,
+                ctx.user.id,
+                body.domain,
+                body.project_type,
+                getattr(project, "client_id", None),
+                body.normalized_context,
+            )
+            logger.info("Proposal %s for project %s enqueued to celery", doc["_id"], project_id)
     except Exception as e:
         logger.warning("Celery enqueue failed: %s", e, exc_info=True)
         await gen_svc.delete_proposal(doc["_id"])
