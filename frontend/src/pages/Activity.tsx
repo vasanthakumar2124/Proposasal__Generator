@@ -17,13 +17,13 @@ import {
 } from 'lucide-react'
 
 const EVENT_META: Record<string, { icon: typeof UserPlus; label: string; color: string }> = {
-  'user.registered': { icon: UserPlus, label: 'User registered', color: 'bg-blue-100 text-blue-700' },
-  'client.created': { icon: Building2, label: 'Client created', color: 'bg-green-100 text-green-700' },
-  'project.created': { icon: FolderPlus, label: 'Project created', color: 'bg-purple-100 text-purple-700' },
-  'workspace.created': { icon: Boxes, label: 'Workspace created', color: 'bg-indigo-100 text-indigo-700' },
-  'proposal.created': { icon: FilePlus2, label: 'Proposal created', color: 'bg-amber-100 text-amber-700' },
-  'proposal.generated': { icon: CheckCircle2, label: 'Proposal generated', color: 'bg-emerald-100 text-emerald-700' },
-  'proposal.failed': { icon: XCircle, label: 'Proposal failed', color: 'bg-red-100 text-red-700' },
+  'user.registered': { icon: UserPlus, label: 'User registered', color: 'bg-blue-500/15 text-blue-600 dark:text-blue-300' },
+  'client.created': { icon: Building2, label: 'Client created', color: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' },
+  'project.created': { icon: FolderPlus, label: 'Project created', color: 'bg-purple-500/15 text-purple-600 dark:text-purple-300' },
+  'workspace.created': { icon: Boxes, label: 'Workspace created', color: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300' },
+  'proposal.created': { icon: FilePlus2, label: 'Proposal created', color: 'bg-amber-500/15 text-amber-600 dark:text-amber-300' },
+  'proposal.generated': { icon: CheckCircle2, label: 'Proposal generated', color: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' },
+  'proposal.failed': { icon: XCircle, label: 'Proposal failed', color: 'bg-destructive/15 text-destructive' },
 }
 
 const FILTERS = [
@@ -67,9 +67,9 @@ export default function ActivityPage() {
     <div className="max-w-3xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <ActivityIcon className="h-6 w-6 text-blue-600" /> Activity
+          <ActivityIcon className="h-6 w-6 text-primary" /> Activity
         </h1>
-        <p className="text-gray-500">Recent activity across your workspace</p>
+        <p className="text-muted-foreground">Recent activity across your workspace</p>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -96,24 +96,24 @@ export default function ActivityPage() {
               {[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-14" />)}
             </div>
           ) : items.length === 0 ? (
-            <p className="text-sm text-gray-500 py-8 text-center">No activity yet</p>
+            <p className="text-sm text-muted-foreground py-8 text-center">No activity yet</p>
           ) : (
             items.map((item: { _id: string; event_type: string; payload?: Record<string, unknown>; occurred_at: string }) => {
               const meta = EVENT_META[item.event_type] || {
                 icon: ActivityIcon,
                 label: item.event_type,
-                color: 'bg-gray-100 text-gray-700',
+                color: 'bg-muted text-muted-foreground',
               }
               const Icon = meta.icon
               const title = item.payload?.title || item.payload?.name || meta.label
               return (
-                <div key={item._id} className="flex items-start gap-3 rounded-lg p-3 hover:bg-gray-50">
+                <div key={item._id} className="flex items-start gap-3 rounded-lg p-3 transition-colors hover:bg-accent/50">
                   <div className={`flex h-9 w-9 items-center justify-center rounded-full ${meta.color} shrink-0`}>
                     <Icon className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium truncate">{String(title)}</p>
-                    <p className="text-xs text-gray-500">{meta.label} · {timeAgo(item.occurred_at)}</p>
+                    <p className="text-sm font-medium text-foreground truncate">{String(title)}</p>
+                    <p className="text-xs text-muted-foreground">{meta.label} · {timeAgo(item.occurred_at)}</p>
                   </div>
                   {item.event_type === 'proposal.failed' && (
                     <Badge variant="destructive" className="shrink-0">{String(item.payload?.error || 'failed')}</Badge>

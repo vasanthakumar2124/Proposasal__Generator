@@ -42,26 +42,26 @@ function DiffView({
         <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
       </div>
       {Object.keys(changes).length === 0 ? (
-        <p className="text-sm text-gray-400 italic">No section differences.</p>
+        <p className="text-sm text-muted-foreground italic">No section differences.</p>
       ) : (
         Object.entries(changes).map(([section, change]) => {
           const from = (change as { from: unknown }).from
           const to = (change as { to: unknown }).to
           return (
-          <div key={section} className="border rounded-lg overflow-hidden">
-            <div className="bg-gray-100 px-3 py-1.5 text-sm font-semibold capitalize border-b">
+          <div key={section} className="border border-border/75 rounded-lg overflow-hidden">
+            <div className="bg-muted px-3 py-1.5 text-sm font-semibold capitalize border-b border-border/75">
               {section.replace(/_/g, ' ')}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x">
+            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border/75">
               <div className="p-3">
-                <p className="text-xs font-medium text-red-600 mb-1">Before (v{data?.data?.from_version})</p>
-                <pre className="text-xs whitespace-pre-wrap font-sans text-gray-600 max-h-48 overflow-y-auto">
+                <p className="text-xs font-medium text-destructive mb-1">Before (v{data?.data?.from_version})</p>
+                <pre className="text-xs whitespace-pre-wrap font-sans text-muted-foreground max-h-48 overflow-y-auto">
                   {prettyJson(from)}
                 </pre>
               </div>
               <div className="p-3">
-                <p className="text-xs font-medium text-green-600 mb-1">After (v{data?.data?.to_version})</p>
-                <pre className="text-xs whitespace-pre-wrap font-sans text-gray-600 max-h-48 overflow-y-auto">
+                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 mb-1">After (v{data?.data?.to_version})</p>
+                <pre className="text-xs whitespace-pre-wrap font-sans text-muted-foreground max-h-48 overflow-y-auto">
                   {prettyJson(to)}
                 </pre>
               </div>

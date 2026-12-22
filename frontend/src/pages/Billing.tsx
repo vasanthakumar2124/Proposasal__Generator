@@ -15,12 +15,12 @@ const PLAN_FEATURES: Record<string, string[]> = {
 }
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  active: { label: 'Active', color: 'bg-green-100 text-green-800' },
-  past_due: { label: 'Past Due', color: 'bg-amber-100 text-amber-800' },
-  canceled: { label: 'Canceled', color: 'bg-red-100 text-red-800' },
-  trialing: { label: 'Trialing', color: 'bg-blue-100 text-blue-800' },
-  unpaid: { label: 'Unpaid', color: 'bg-red-100 text-red-800' },
-  incomplete: { label: 'Pending', color: 'bg-gray-100 text-gray-800' },
+  active: { label: 'Active', color: 'border-emerald-500/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
+  past_due: { label: 'Past Due', color: 'border-amber-500/25 bg-amber-500/15 text-amber-800 dark:text-amber-300' },
+  canceled: { label: 'Canceled', color: 'border-destructive/25 bg-destructive/15 text-destructive' },
+  trialing: { label: 'Trialing', color: 'border-blue-500/25 bg-blue-500/15 text-blue-700 dark:text-blue-300' },
+  unpaid: { label: 'Unpaid', color: 'border-destructive/25 bg-destructive/15 text-destructive' },
+  incomplete: { label: 'Pending', color: 'border-border bg-muted text-muted-foreground' },
 }
 
 function PlanCard({
@@ -219,16 +219,16 @@ export default function BillingPage() {
           <div className="mb-4">
             <div className="flex justify-between text-sm mb-1.5">
               <span className="font-medium">Proposals generated</span>
-              <span className="text-gray-500">{proposalsUsed} of {proposalLimit}</span>
+              <span className="text-muted-foreground">{proposalsUsed} of {proposalLimit}</span>
             </div>
-            <div className="h-2.5 w-full rounded-full bg-gray-100">
+            <div className="h-2.5 w-full rounded-full bg-muted">
               <div
-                className={`h-2.5 rounded-full ${usagePct >= 100 ? 'bg-red-500' : usagePct >= 80 ? 'bg-amber-500' : 'bg-blue-600'}`}
+                className={`h-2.5 rounded-full ${usagePct >= 100 ? 'bg-red-500' : usagePct >= 80 ? 'bg-amber-500' : 'bg-primary'}`}
                 style={{ width: `${usagePct}%` }}
               />
             </div>
             {proposalsRemaining !== null && (
-              <p className="text-xs text-gray-500 mt-1.5">
+              <p className="text-xs text-muted-foreground mt-1.5">
                 {proposalsRemaining > 0
                   ? `${proposalsRemaining} proposal${proposalsRemaining === 1 ? '' : 's'} remaining this month`
                   : 'You have reached your plan limit this month'}

@@ -73,22 +73,22 @@ export default function CommentsPanel({ proposalId }: { proposalId: string }) {
           </div>
 
           {isLoading ? (
-            <p className="text-sm text-gray-500">Loading comments...</p>
+            <p className="text-sm text-muted-foreground">Loading comments...</p>
           ) : comments.length === 0 ? (
-            <p className="text-sm text-gray-400 italic">No comments yet.</p>
+            <p className="text-sm text-muted-foreground italic">No comments yet.</p>
           ) : (
             <ul className="space-y-2">
               {comments.map((c) => (
-                <li key={c._id} className={`border rounded-lg p-3 ${c.resolved ? 'bg-gray-50' : ''}`}>
+                <li key={c._id} className={`border border-border/75 rounded-lg p-3 ${c.resolved ? 'bg-muted/50' : ''}`}>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <Badge variant={c.resolved ? 'outline' : 'default'}>
                         {c.resolved ? 'Resolved' : 'Open'}
                       </Badge>
-                      {c.section && <span className="text-xs text-gray-500 truncate">in {c.section}</span>}
+                      {c.section && <span className="text-xs text-muted-foreground truncate">in {c.section}</span>}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-muted-foreground">
                         {new Date(c.created_at).toLocaleDateString()}
                       </span>
                       {!c.resolved && (
@@ -103,7 +103,7 @@ export default function CommentsPanel({ proposalId }: { proposalId: string }) {
                       )}
                     </div>
                   </div>
-                  <p className="text-sm text-gray-700 mt-2">{c.text}</p>
+                  <p className="text-sm text-foreground mt-2">{c.text}</p>
                 </li>
               ))}
             </ul>

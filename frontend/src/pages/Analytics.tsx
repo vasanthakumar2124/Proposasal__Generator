@@ -133,17 +133,17 @@ export default function AnalyticsPage() {
             <div className="grid gap-6 md:grid-cols-2">
               <div>
                 <div className="grid grid-cols-3 gap-4 text-center mb-4">
-                  <div className="p-3 rounded-lg bg-green-50">
-                    <div className="text-2xl font-bold text-green-600">{outcome.won ?? 0}</div>
-                    <div className="text-sm text-green-700">Won</div>
+                  <div className="p-3 rounded-lg bg-emerald-500/15">
+                    <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{outcome.won ?? 0}</div>
+                    <div className="text-sm text-emerald-700 dark:text-emerald-300">Won</div>
                   </div>
-                  <div className="p-3 rounded-lg bg-red-50">
-                    <div className="text-2xl font-bold text-red-600">{outcome.lost ?? 0}</div>
-                    <div className="text-sm text-red-700">Lost</div>
+                  <div className="p-3 rounded-lg bg-destructive/15">
+                    <div className="text-2xl font-bold text-destructive">{outcome.lost ?? 0}</div>
+                    <div className="text-sm text-destructive/90">Lost</div>
                   </div>
-                  <div className="p-3 rounded-lg bg-gray-50">
-                    <div className="text-2xl font-bold text-gray-600">{outcome.no_decision ?? 0}</div>
-                    <div className="text-sm text-gray-700">No Decision</div>
+                  <div className="p-3 rounded-lg bg-muted">
+                    <div className="text-2xl font-bold text-foreground">{outcome.no_decision ?? 0}</div>
+                    <div className="text-sm text-muted-foreground">No Decision</div>
                   </div>
                 </div>
               </div>
@@ -173,8 +173,8 @@ export default function AnalyticsPage() {
                   <div key={s.status} className="flex items-center justify-between">
                     <span className="capitalize text-sm">{s.status}</span>
                     <div className="flex items-center gap-3">
-                      <div className="w-32 h-2 bg-gray-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-blue-600 rounded-full" style={{ width: `${s.percentage}%` }} />
+                      <div className="w-32 h-2 bg-muted rounded-full overflow-hidden">
+                        <div className="h-full bg-primary rounded-full" style={{ width: `${s.percentage}%` }} />
                       </div>
                       <span className="text-sm font-medium w-8 text-right">{s.count}</span>
                     </div>
