@@ -95,7 +95,7 @@ class SLAEngine(BaseEngine):
                 {
                     "priority": "critical",
                     "severity": "P1 — Critical",
-                    "description": "Production application down or core billing/checkout unavailable",
+                    "description": "Production application down or core business workflows unavailable",
                     "response_time": "Within 4 business hours",
                     "resolution_time": "8 business hours",
                     "notification": "Email + Phone",

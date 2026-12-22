@@ -44,3 +44,6 @@ Thumbs.db
 # Uploads
 backend/uploads/*
 !backend/uploads/.gitkeep
+
+# Redis dumps
+*.rdb

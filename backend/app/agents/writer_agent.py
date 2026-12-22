@@ -380,6 +380,10 @@ _SUPPORT_HOURS_INVENTED_RE = re.compile(
     r"\b(?:with|including)\s+10\s+support\s+hours\s+included\b|\b10\s+support\s+hours\s+included\b",
     re.I,
 )
+_EXCLUDED_TECH_META_RE = re.compile(
+    r"(?:,\s*)?\b(?:without requiring|per the|as listed in the)\s+excluded technologies(?:\s+list)?(?:\s+such as[^.;]+)?",
+    re.I,
+)
 
 
 def _sanitize_grounded_prose(proposal: dict, business_context: dict | None = None) -> dict:
@@ -400,6 +404,7 @@ def _sanitize_grounded_prose(proposal: dict, business_context: dict | None = Non
 
     def _clean_text(text: str) -> str:
         t = scrub_internal_jargon(text)
+        t = _EXCLUDED_TECH_META_RE.sub("", t).replace(" .", ".").strip()
         if not has_redis and tech_stack:
             t = _REDIS_STYLE_RE.sub("application-level caching", t)
         if sla_data and not has_credits:

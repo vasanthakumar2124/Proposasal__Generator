@@ -444,6 +444,8 @@ def _extract_canonical_facts(business_context: dict) -> dict[str, Any]:
             facts["one_time_cost_formatted"] = format_currency(pr["one_time_cost"], cur)
         if pr.get("monthly_cost"):
             facts["monthly_cost_formatted"] = format_currency(pr["monthly_cost"], cur, "/month")
+            facts["annual_amc_cost"] = pr["monthly_cost"] * 12
+            facts["annual_amc_cost_formatted"] = format_currency(pr["monthly_cost"] * 12, cur, "/year")
         if pr.get("annual_cost"):
             facts["annual_cost_formatted"] = format_currency(pr["annual_cost"], cur)
         if pr.get("five_year_tco"):
