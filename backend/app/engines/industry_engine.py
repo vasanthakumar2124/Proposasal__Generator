@@ -106,9 +106,26 @@ INDUSTRY_PATTERNS = {
         "stakeholders": ["customers", "regulators", "traders", "compliance"],
         "complexity": "very_high",
     },
+    "hospitality": {
+        "label": "Hospitality & Food Service",
+        "compliance": ["GDPR", "PCI DSS"],
+        "standards": ["OpenAPI"],
+        "concerns": ["guest_experience", "order_accuracy", "peak_hour_uptime"],
+        "trends": ["online_ordering", "digital_menu", "table_reservations", "reviews_loyalty"],
+        "stakeholders": ["guests", "kitchen_staff", "restaurant_managers", "delivery_partners"],
+        "complexity": "low",
+    },
 }
 
 INDUSTRY_ALIASES = {
+    "restaurant": "hospitality",
+    "food": "hospitality",
+    "food_service": "hospitality",
+    "dining": "hospitality",
+    "hotel": "hospitality",
+    "cafe": "hospitality",
+    "catering": "hospitality",
+    "hospitality": "hospitality",
     "health": "healthcare",
     "medical": "healthcare",
     "hospital": "healthcare",

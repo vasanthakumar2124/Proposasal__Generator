@@ -465,4 +465,40 @@ describe('GenerateProposal intelligence review integration', () => {
     expect(screen.getByRole('button', { name: /back to project hub/i })).toBeInTheDocument()
     expect((screen.getAllByRole('combobox')[0] as HTMLSelectElement).value).toBe('proj-9')
   })
+
+  it('displays effective target duration weeks, budget amount, and hospitality option in review', async () => {
+    const user = userEvent.setup()
+    vi.mocked(proposalsApi.analyzeRequirements).mockResolvedValue({
+      data: {
+        ...MANUAL_ANALYSIS,
+        domain: 'hospitality',
+        requirements: {
+          ...MANUAL_ANALYSIS.requirements,
+          project_name: 'K.G.F Restaurant Website',
+          domain: 'hospitality',
+          target_duration_weeks: 10,
+          timeline_constraint: 'urgent',
+          budget_amount: 350000,
+          budget_currency: 'INR',
+          budget_range: 'low',
+        },
+        normalized_context: {
+          ...MANUAL_ANALYSIS.normalized_context,
+          domain: 'hospitality',
+        },
+      },
+    } as never)
+
+    renderPage()
+    await user.click(screen.getByRole('button', { name: /describe requirements manually/i }))
+    expect(screen.getByRole('option', { name: /hospitality \/ restaurant/i })).toBeInTheDocument()
+
+    await user.type(screen.getByPlaceholderText(/describe your project, goals/i), 'Build K.G.F Restaurant site')
+    await user.click(screen.getByRole('button', { name: /analyze requirements/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/10 weeks \(urgent\)/i)).toBeInTheDocument()
+      expect(screen.getByText(/INR 3,50,000 \(low\)/i)).toBeInTheDocument()
+    })
+  })
 })

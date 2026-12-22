@@ -463,6 +463,9 @@ def finalizer_node(state: ProposalState) -> ProposalState:
     if source_type == "manual":
         final.pop("case_studies", None) if not state.get("has_verified_case_studies") and not (state.get("company_profile") or {}).get("case_studies") else None
 
+    from app.agents.writer_agent import _sanitize_grounded_prose
+    final = _sanitize_grounded_prose(final, business_context)
+
     diagrams = business_context.get("diagram_data", {})
     if diagrams:
         final["diagram_data"] = {
@@ -498,6 +501,7 @@ def business_engines_node(state: ProposalState) -> ProposalState:
         ),
         "domain": reqs.get("domain", "custom"),
         "project_type": reqs.get("project_type", "web_app"),
+        "client_input": state.get("raw_client_input") or reqs.get("client_input") or "",
         "description": reqs.get("description", ""),
         "project_domain_description": reqs.get("project_domain_description") or reqs.get("description", ""),
         "core_features": reqs.get("core_features", []) or [],
@@ -506,6 +510,7 @@ def business_engines_node(state: ProposalState) -> ProposalState:
         "budget_currency": reqs.get("budget_currency") or "",
         "timeline_constraint": reqs.get("timeline_constraint") or "normal",
         "target_duration_weeks": reqs.get("target_duration_weeks"),
+        "target_duration_months": reqs.get("target_duration_months"),
         "project_scale": reqs.get("project_scale") or "",
         "deadlines": reqs.get("deadlines") or [],
         "hourly_rates": (state.get("company_profile") or {}).get("hourly_rates") or {},
@@ -705,6 +710,8 @@ def rubric_node(state: ProposalState) -> ProposalState:
         issues.append(f"Generic phrasing: {result.genericness_issues}")
     if result.leak_issues:
         issues.append(f"Other-client content leaked: {result.leak_issues}")
+    if result.consistency_issues:
+        issues.append(f"Cross-section consistency issues: {result.consistency_issues}")
 
     state["rubric_result"] = {
         "passed": result.passed,
@@ -715,6 +722,7 @@ def rubric_node(state: ProposalState) -> ProposalState:
         "density_issues": result.density_issues,
         "genericness_issues": result.genericness_issues,
         "leak_issues": result.leak_issues,
+        "consistency_issues": result.consistency_issues,
         "issues": issues,
     }
     state["rubric_issues"] = issues

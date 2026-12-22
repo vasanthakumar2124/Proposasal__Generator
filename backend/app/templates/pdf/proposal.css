@@ -468,6 +468,24 @@ tr:nth-child(even) td {
   page-break-inside: avoid;
 }
 
+/* Deliverables 2-column compact grid */
+#sec-deliverables {
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+.deliverables-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 28px;
+  padding-left: 18px;
+  margin-top: 8px;
+}
+.deliverables-grid li {
+  margin-bottom: 3px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 .case-study h3 {
   color: #1a56db;
   margin-bottom: 4px;

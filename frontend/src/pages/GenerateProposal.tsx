@@ -26,6 +26,7 @@ const DOMAINS = [
   { value: 'logistics', label: 'Logistics' },
   { value: 'realestate', label: 'Real Estate' },
   { value: 'saas', label: 'SaaS' },
+  { value: 'hospitality', label: 'Hospitality / Restaurant' },
   { value: 'custom', label: 'Custom / Other' },
 ]
 
@@ -281,19 +282,19 @@ export default function GenerateProposal() {
   const renderMissingQuestions = () => {
     const questions = analysis?.missing_information ?? []
     if (!questions.length) {
-      return <p className="text-sm text-gray-600">No missing information detected.</p>
+      return <p className="text-sm text-muted-foreground">No missing information detected.</p>
     }
     return (
       <div className="space-y-4">
         {questions.map((q: MissingInfoQuestion) => (
           <div key={q.id} className="space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-medium">{q.question}</span>
+              <span className="text-sm font-medium text-foreground">{q.question}</span>
               <Badge variant={q.priority === 'high' ? 'destructive' : 'warning'}>{q.priority}</Badge>
             </div>
-            <p className="text-xs text-gray-500">{q.reason}</p>
+            <p className="text-xs text-muted-foreground">{q.reason}</p>
             <textarea
-              className="w-full min-h-[64px] rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-y"
+              className="w-full min-h-[64px] rounded-lg border border-input bg-background/80 p-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none resize-y"
               placeholder="Type your answer..."
               value={answers[q.field] ?? ''}
               onChange={(e) => setAnswers((prev) => ({ ...prev, [q.field]: e.target.value }))}
@@ -307,12 +308,12 @@ export default function GenerateProposal() {
   const renderConflicts = () => {
     const conflicts = analysis?.conflicts ?? []
     if (!conflicts.length) {
-      return <p className="text-sm text-emerald-700">No conflicts detected.</p>
+      return <p className="text-sm text-emerald-700 dark:text-emerald-400">No conflicts detected.</p>
     }
     return (
       <ul className="space-y-2">
         {conflicts.map((c: RequirementConflict, i: number) => (
-          <li key={i} className="flex items-start gap-2 text-sm text-gray-700">
+          <li key={i} className="flex items-start gap-2 text-sm text-foreground/90">
             <AlertTriangle className={`h-4 w-4 mt-0.5 shrink-0 ${c.severity === 'high' ? 'text-red-500' : 'text-amber-500'}`} />
             <span>{c.description}</span>
           </li>
@@ -325,12 +326,12 @@ export default function GenerateProposal() {
     const recs = analysis?.recommendations ?? []
     if (!recs.length) return null
     return (
-      <div className="rounded-lg border border-blue-100 bg-blue-50 p-4">
-        <p className="text-sm font-semibold text-blue-800 mb-1">Recommendations</p>
+      <div className="rounded-xl border border-[#C8792C]/30 bg-[#5B4632]/10 p-4 dark:border-[#C8792C]/40 dark:bg-[#5B4632]/25">
+        <p className="text-sm font-semibold text-[#9A581B] dark:text-[#F4D9A0] mb-1">Recommendations</p>
         <ul className="space-y-1">
           {recs.map((r, i) => (
-            <li key={i} className="text-sm text-blue-700 flex items-start gap-1.5">
-              <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
+            <li key={i} className="text-sm text-foreground/90 flex items-start gap-1.5">
+              <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-[#C8792C] dark:text-[#F4D9A0]" />
               <span>{r}</span>
             </li>
           ))}
@@ -372,17 +373,31 @@ export default function GenerateProposal() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Domain" value={(reqs.domain as string) || 'custom'} />
               <Field label="Project type" value={(reqs.project_type as string) || 'web_app'} />
-              <Field label="Timeline" value={(reqs.timeline_constraint as string) || 'not stated'} />
-              <Field label="Budget" value={(reqs.budget_range as string) || 'not stated'} />
+              <Field
+                label="Timeline"
+                value={
+                  reqs.target_duration_weeks
+                    ? `${String(reqs.target_duration_weeks)} weeks (${String(reqs.timeline_constraint || 'stated')})`
+                    : (reqs.timeline_constraint as string) || 'not stated'
+                }
+              />
+              <Field
+                label="Budget"
+                value={
+                  reqs.budget_amount
+                    ? `${String(reqs.budget_currency || 'INR')} ${Number(reqs.budget_amount).toLocaleString(reqs.budget_currency === 'USD' ? 'en-US' : 'en-IN')} (${String(reqs.budget_range || 'stated')})`
+                    : (reqs.budget_range as string) || 'not stated'
+                }
+              />
               <Field label="Target audience" value={(reqs.target_audience as string) || 'not stated'} />
             </div>
             <div className="space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Description</p>
-              <p className="text-sm text-gray-800">{(reqs.description as string) || 'Not provided'}</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Description</p>
+              <p className="text-sm text-foreground/90">{(reqs.description as string) || 'Not provided'}</p>
             </div>
             {coreFeatures.length > 0 && (
               <div className="space-y-1.5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Core features</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Core features</p>
                 <div className="flex flex-wrap gap-2">
                   {coreFeatures.slice(0, 12).map((f, i) => (
                     <Badge key={i} variant="outline">{String(f)}</Badge>
@@ -470,43 +485,43 @@ export default function GenerateProposal() {
           </CardHeader>
           <CardContent className="space-y-4">
             {activeTemplate && (
-              <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+              <div className="rounded-lg border border-[#C8792C]/30 bg-[#5B4632]/10 p-3 text-sm text-foreground dark:border-[#C8792C]/40 dark:bg-[#5B4632]/25">
                 Using template: <strong>{activeTemplate.name}</strong> ({activeTemplate.section_order.length} sections, v{activeTemplate.version})
               </div>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
               <div>
-                <p className="text-xs font-semibold uppercase text-gray-500">Source</p>
+                <p className="text-xs font-semibold uppercase text-muted-foreground">Source</p>
                 <p className="capitalize">{nc.source === 'rfp' ? 'RFP document' : 'Manual requirements'}</p>
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase text-gray-500">Domain</p>
+                <p className="text-xs font-semibold uppercase text-muted-foreground">Domain</p>
                 <p>{nc.domain || 'custom'}</p>
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase text-gray-500">Project type</p>
+                <p className="text-xs font-semibold uppercase text-muted-foreground">Project type</p>
                 <p>{nc.project_type || 'web_app'}</p>
               </div>
             </div>
             {renderConfidenceBadges()}
             {analysis.conflicts.length > 0 && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
                 {analysis.conflicts.length} risk{analysis.conflicts.length > 1 ? 's' : ''} flagged above — review them
                 before generating.
               </div>
             )}
             {answeredCount > 0 && (
-              <p className="text-sm text-emerald-700">
+              <p className="text-sm text-emerald-700 dark:text-emerald-400">
                 {answeredCount} clarification{answeredCount > 1 ? 's' : ''} answered and will be merged into the context.
               </p>
             )}
             {readiness?.state === 'ready' && (
-              <p className="text-sm text-emerald-700">
+              <p className="text-sm text-emerald-700 dark:text-emerald-400">
                 Readiness: ready — all critical requirements are addressed.
               </p>
             )}
             {warningState && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
                 <p className="font-medium mb-1">Some areas need attention — you can still generate the proposal.</p>
                 <p className="mb-1">The AI will use reasonable assumptions where company knowledge does not explicitly confirm a requirement. Review flagged items before final submission.</p>
                 {(readiness?.warnings ?? []).length > 0 && (
@@ -519,7 +534,7 @@ export default function GenerateProposal() {
               </div>
             )}
             {blocked && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
                 Readiness: blocked. Return to review and resolve the issues to generate.
                 {(readiness?.blocking ?? []).length > 0 && (
                   <ul className="mt-1 list-disc ml-4">
@@ -550,15 +565,15 @@ export default function GenerateProposal() {
       <button
         type="button"
         onClick={() => { setPath('manual'); setStep('input') }}
-        className="group rounded-xl border-2 border-gray-200 p-6 text-left hover:border-blue-500 hover:shadow-md transition"
+        className="group rounded-2xl border border-border/80 bg-card/90 p-6 text-left text-card-foreground shadow-sm backdrop-blur-xl transition-all hover:border-[#C8792C]/60 hover:bg-card hover:shadow-md dark:bg-[#2A2017]/95 dark:hover:bg-[#33271C]"
       >
         <div className="flex items-center gap-3 mb-3">
-          <div className="rounded-lg bg-blue-50 p-2.5">
-            <PenLine className="h-6 w-6 text-blue-600" />
+          <div className="rounded-xl bg-[#5B4632]/15 p-2.5 text-[#C8792C] dark:bg-[#5B4632]/45 dark:text-[#F4D9A0]">
+            <PenLine className="h-6 w-6" />
           </div>
-          <h3 className="text-lg font-semibold">Describe requirements manually</h3>
+          <h3 className="text-lg font-semibold text-card-foreground">Describe requirements manually</h3>
         </div>
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-muted-foreground">
           Type a project description. We analyze it, surface missing info and risks,
           and turn it into a grounded proposal.
         </p>
@@ -567,15 +582,15 @@ export default function GenerateProposal() {
       <button
         type="button"
         onClick={() => { setPath('rfp'); setStep('input') }}
-        className="group rounded-xl border-2 border-gray-200 p-6 text-left hover:border-blue-500 hover:shadow-md transition"
+        className="group rounded-2xl border border-border/80 bg-card/90 p-6 text-left text-card-foreground shadow-sm backdrop-blur-xl transition-all hover:border-emerald-500/60 hover:bg-card hover:shadow-md dark:bg-[#2A2017]/95 dark:hover:bg-[#33271C]"
       >
         <div className="flex items-center gap-3 mb-3">
-          <div className="rounded-lg bg-emerald-50 p-2.5">
-            <FileText className="h-6 w-6 text-emerald-600" />
+          <div className="rounded-xl bg-emerald-500/15 p-2.5 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300">
+            <FileText className="h-6 w-6" />
           </div>
-          <h3 className="text-lg font-semibold">Generate from an RFP document</h3>
+          <h3 className="text-lg font-semibold text-card-foreground">Generate from an RFP document</h3>
         </div>
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-muted-foreground">
           Upload an RFP against a project. We extract requirements, build a compliance
           matrix, and generate a compliant proposal.
         </p>
@@ -587,7 +602,7 @@ export default function GenerateProposal() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-xl">
-          <PenLine className="h-5 w-5 text-blue-600" /> Describe your project
+          <PenLine className="h-5 w-5 text-[#C8792C] dark:text-[#F4D9A0]" /> Describe your project
         </CardTitle>
         <CardDescription>
           Our AI analyzes your requirements first — you review the analysis and fill gaps
@@ -599,7 +614,7 @@ export default function GenerateProposal() {
           <div className="space-y-2">
             <label className="text-sm font-medium">Project Description *</label>
             <textarea
-              className="w-full min-h-[200px] rounded-lg border border-gray-300 bg-white p-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-y"
+              className="w-full min-h-[200px] rounded-lg border border-input bg-background/80 p-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none resize-y"
               placeholder="Describe your project, goals, target audience, key features, timeline, and any other relevant details..."
               value={clientInput}
               onChange={(e) => setClientInput(e.target.value)}
@@ -609,24 +624,24 @@ export default function GenerateProposal() {
             <div className="space-y-2">
               <label className="text-sm font-medium">Industry / Domain</label>
               <select
-                className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full rounded-lg border border-input bg-background/80 p-2.5 text-sm text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                 value={domain}
                 onChange={(e) => setDomain(e.target.value)}
               >
                 {DOMAINS.map((d) => (
-                  <option key={d.value} value={d.value} className="text-gray-900">{d.label}</option>
+                  <option key={d.value} value={d.value} className="bg-popover text-popover-foreground">{d.label}</option>
                 ))}
               </select>
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">Project Type</label>
               <select
-                className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full rounded-lg border border-input bg-background/80 p-2.5 text-sm text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                 value={projectType}
                 onChange={(e) => setProjectType(e.target.value)}
               >
                 {PROJECT_TYPES.map((t) => (
-                  <option key={t.value} value={t.value} className="text-gray-900">{t.label}</option>
+                  <option key={t.value} value={t.value} className="bg-popover text-popover-foreground">{t.label}</option>
                 ))}
               </select>
             </div>
@@ -635,16 +650,16 @@ export default function GenerateProposal() {
                 Project <span className="text-muted-foreground">(optional — needed to save intelligence decisions)</span>
               </label>
               {projectsQuery.isLoading ? (
-                <p className="text-sm text-gray-500">Loading projects...</p>
+                <p className="text-sm text-muted-foreground">Loading projects...</p>
               ) : (
                 <select
-                  className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-input bg-background/80 p-2.5 text-sm text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                   value={manualProjectId}
                   onChange={(e) => setManualProjectId(e.target.value)}
                 >
-                  <option value="">No project</option>
+                  <option value="" className="bg-popover text-popover-foreground">No project</option>
                   {projects.map((p) => (
-                    <option key={p._id} value={p._id} className="text-gray-900">{p.name}</option>
+                    <option key={p._id} value={p._id} className="bg-popover text-popover-foreground">{p.name}</option>
                   ))}
                 </select>
               )}
@@ -671,7 +686,7 @@ export default function GenerateProposal() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-xl">
-          <FileText className="h-5 w-5 text-emerald-600" /> Upload an RFP
+          <FileText className="h-5 w-5 text-emerald-600 dark:text-emerald-400" /> Upload an RFP
         </CardTitle>
         <CardDescription>
           RFP files are stored against a project, extracted into requirements + a compliance
@@ -682,16 +697,16 @@ export default function GenerateProposal() {
         <div className="space-y-2">
           <label className="text-sm font-medium">Project *</label>
           {projectsQuery.isLoading ? (
-            <p className="text-sm text-gray-500">Loading projects...</p>
+            <p className="text-sm text-muted-foreground">Loading projects...</p>
           ) : (
             <select
-              className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-input bg-background/80 p-2.5 text-sm text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
               value={selectedProjectId}
               onChange={(e) => { setSelectedProjectId(e.target.value); setRfpDoc(null) }}
             >
-              <option value="">Select a project</option>
+              <option value="" className="bg-popover text-popover-foreground">Select a project</option>
               {projects.map((p) => (
-                <option key={p._id} value={p._id} className="text-gray-900">{p.name}</option>
+                <option key={p._id} value={p._id} className="bg-popover text-popover-foreground">{p.name}</option>
               ))}
             </select>
           )}
@@ -702,14 +717,14 @@ export default function GenerateProposal() {
           <input
             type="file"
             accept=".pdf,.docx,.txt,.md"
-            className="block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-emerald-700 hover:file:bg-emerald-100"
+            className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-500/15 file:px-4 file:py-2 file:text-sm file:font-medium file:text-emerald-700 dark:file:text-emerald-300 hover:file:bg-emerald-500/25"
             onChange={async (e) => {
               const file = e.target.files?.[0]
               if (file) await handleRfpUploadAndAnalyze(file)
             }}
           />
           {rfpDoc?.filename && (
-            <p className="text-sm text-emerald-700">Uploaded: {rfpDoc.filename} — ready to analyze.</p>
+            <p className="text-sm text-emerald-700 dark:text-emerald-400">Uploaded: {rfpDoc.filename} — ready to analyze.</p>
           )}
         </div>
 
@@ -746,7 +761,7 @@ export default function GenerateProposal() {
       </Button>
 
       <div className="flex items-center gap-2 mb-2">
-        <Sparkles className="h-6 w-6 text-blue-600" />
+        <Sparkles className="h-6 w-6 text-[#C8792C] dark:text-[#F4D9A0]" />
         <h1 className="text-2xl font-bold">Generate Proposal</h1>
       </div>
 
@@ -757,12 +772,12 @@ export default function GenerateProposal() {
           return (
             <li
               key={ws.id}
-              className={`rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+              className={`rounded-xl border px-3 py-2.5 text-sm transition-colors ${
                 current
-                  ? 'border-blue-600 bg-blue-50 text-blue-900'
+                  ? 'border-[#C8792C]/65 bg-[#5B4632]/15 text-foreground dark:border-[#C8792C]/70 dark:bg-[#C8792C]/15 dark:text-[#F4D9A0]'
                   : done
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                    : 'border-gray-200 bg-white text-gray-500'
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'border-border/75 bg-card/85 text-muted-foreground'
               }`}
             >
               <p className="font-semibold">{ws.title}</p>
@@ -776,10 +791,10 @@ export default function GenerateProposal() {
         <Card>
           <CardContent className="py-12 px-6 space-y-6">
             <div className="flex flex-col items-center text-center">
-              <Loader2 className="h-10 w-10 animate-spin text-blue-600 mb-3" />
+              <Loader2 className="h-10 w-10 animate-spin text-[#C8792C] dark:text-[#F4D9A0] mb-3" />
               <p className="text-lg font-semibold">Generating proposal...</p>
-              <p className="text-sm text-gray-500 mt-1">
-                Active stage: <span className="font-medium text-gray-800">{streamStage}</span>
+              <p className="text-sm text-muted-foreground mt-1">
+                Active stage: <span className="font-medium text-foreground">{streamStage}</span>
               </p>
             </div>
             <ul className="max-w-md mx-auto space-y-2 text-sm">
@@ -791,10 +806,10 @@ export default function GenerateProposal() {
                     key={label}
                     className={`flex items-center gap-2.5 rounded-md border px-3 py-2 ${
                       current
-                        ? 'border-blue-300 bg-blue-50 text-blue-900 font-medium'
+                        ? 'border-[#C8792C]/60 bg-[#C8792C]/10 text-foreground dark:text-[#F4D9A0] font-medium'
                         : reached
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                          : 'border-gray-200 text-gray-400'
+                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-border/75 bg-card/50 text-muted-foreground'
                     }`}
                   >
                     {current ? (
@@ -812,7 +827,7 @@ export default function GenerateProposal() {
       ) : (
         <>
           {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>
+            <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
           )}
           {step === 'select' && renderSelect()}
           {step === 'input' && path === 'manual' && renderManualInput()}
@@ -827,9 +842,9 @@ export default function GenerateProposal() {
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-gray-200 p-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</p>
-      <p className="text-sm text-gray-900 capitalize">{value}</p>
+    <div className="rounded-lg border border-border/75 bg-background/50 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-sm text-foreground capitalize">{value}</p>
     </div>
   )
 }

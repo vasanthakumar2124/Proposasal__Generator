@@ -163,36 +163,41 @@ MODULES_BY_INDUSTRY = {
     "hospitality": {
         "core": [
             {
-                "name": "Menu & Catalog Management",
-                "description": "Categorized digital menu with dietary tags, pricing rules, and real-time item availability",
-                "workflow_steps": ["Load menu categories", "Apply filters & tags", "Serve live pricing"],
+                "name": "Menu & Offers Management",
+                "description": "Categorized digital menu with dietary tags, seasonal promotions, special offers, and live item availability CMS",
+                "workflow_steps": ["Load menu & special offers", "Filter dietary & category tags", "Serve live pricing"],
             },
             {
-                "name": "Online Ordering & Checkout",
-                "description": "Cart management, tax calculation, UPI/card payment checkout, and kitchen order tickets",
-                "workflow_steps": ["Validate cart & tax", "Process UPI payment", "Confirm kitchen order"],
+                "name": "Table Reservations",
+                "description": "Real-time table slot checks, party-size capacity assignment, and automated booking confirmations",
+                "workflow_steps": ["Check slot capacity", "Reserve dining table", "Send guest confirmation"],
             },
             {
-                "name": "Table Reservation Scheduler",
-                "description": "Real-time table slot checks, capacity assignment, and automated booking confirmations",
-                "workflow_steps": ["Check slot capacity", "Reserve dining table", "Send guest alert"],
+                "name": "Online Ordering & Payments",
+                "description": "Cart management, tax calculation, Razorpay/UPI payment checkout, and kitchen/delivery order notifications",
+                "workflow_steps": ["Validate cart & taxes", "Process Razorpay/UPI payment", "Notify kitchen & delivery"],
             },
             {
-                "name": "Responsive UI, Contact & Map",
-                "description": "Mobile-first storefront, interactive location map, contact form, and admin CMS",
-                "workflow_steps": ["Render responsive UI", "Capture guest inquiry", "Display live location"],
+                "name": "Storefront, Gallery, Reviews & Contact",
+                "description": "Mobile-first gallery showcase, verified customer reviews widget, location map/hours, and inquiry feedback form",
+                "workflow_steps": ["Showcase gallery & location", "Capture reviews & inquiries", "Route staff notifications"],
             },
         ],
         "advanced": [
+            {
+                "name": "Admin & Basic Analytics",
+                "description": "Role-scoped restaurant staff portal for menu/offers CRUD, booking calendar, and daily sales summaries",
+                "workflow_steps": ["Authenticate staff roles", "Update menu & bookings", "Review daily metrics"],
+            },
             {
                 "name": "Inventory & Stock Sync",
                 "description": "Ingredient stock deduction on confirmed orders and automatic unavailable-item flagging",
                 "workflow_steps": ["Deduct order stock", "Check threshold alerts", "Hide sold-out items"],
             },
             {
-                "name": "Sales Analytics & Reporting",
-                "description": "Daily sales aggregation, peak dining heatmaps, and exportable PDF performance reports",
-                "workflow_steps": ["Aggregate daily orders", "Build dining heatmaps", "Export PDF summary"],
+                "name": "Loyalty & CRM Campaigns",
+                "description": "Repeat-diner reward points, coupon redemption tracking, and SMS/email festival campaigns",
+                "workflow_steps": ["Track diner visits", "Apply promo coupons", "Trigger campaign alerts"],
             },
         ],
     },
@@ -209,6 +214,9 @@ class ModuleEngine(BaseEngine):
         scale = self._resolve_scale(context)
         raw_modules = self._generate_modules(context, scale=scale)
         modules = self._scope_modules(raw_modules, context, scale=scale)
+        industry = self._resolve_industry(context)
+        modules["core"] = self._order_domain_modules(modules.get("core", []), industry=industry)
+        modules["advanced"] = self._order_domain_modules(modules.get("advanced", []), industry=industry)
         used_llm = self.llm is not None and bool((context.get("description") or "").strip())
         all_modules = modules.get("core", []) + modules.get("advanced", [])
         return {
@@ -216,6 +224,8 @@ class ModuleEngine(BaseEngine):
             "core_modules": modules.get("core", []),
             "advanced_modules": modules.get("advanced", []),
             "optional_modules": modules.get("optional", []),
+            "grouped_capabilities": modules.get("grouped_capabilities", []),
+            "scope_coverage_mode": modules.get("scope_coverage_mode", "standard"),
             "module_count": len(all_modules),
             "module_source": "llm" if used_llm else "lookup",
             **({"project_scale": scale} if scale else {}),
@@ -243,10 +253,127 @@ class ModuleEngine(BaseEngine):
         )
 
     @staticmethod
+    def _resolve_industry(context: dict) -> str:
+        reqs = context.get("requirements", {}) or {}
+        return str(
+            (context.get("industry_data") or {}).get("industry")
+            or reqs.get("domain")
+            or context.get("domain")
+            or "custom"
+        ).lower().strip()
+
+    @staticmethod
+    def _wants_all_modules(context: dict) -> bool:
+        reqs = context.get("requirements", {}) or {}
+        blob = " ".join([
+            str(context.get("client_input") or reqs.get("client_input") or ""),
+            str(context.get("description") or reqs.get("description") or ""),
+        ]).lower()
+        features = context.get("core_features") or reqs.get("core_features") or []
+        return bool(
+            len(features) >= 6
+            or any(
+                cue in blob
+                for cue in ("all modules", "all the modules", "all module", "every module", "present in restaurant")
+            )
+        )
+
+    @staticmethod
+    def _order_domain_modules(modules: list[dict], *, industry: str) -> list[dict]:
+        """Order modules in natural customer/user journey sequence for hospitality domains."""
+        if not modules:
+            return []
+        has_hospitality = industry == "hospitality" or any(
+            any(k in str(m.get("name", "")).lower() for k in ("menu", "reservation", "dining", "restaurant"))
+            for m in modules
+            if isinstance(m, dict)
+        )
+        if not has_hospitality:
+            return list(modules)
+
+        def _hosp_rank(m: dict) -> int:
+            name = str(m.get("name") or "").lower()
+            if any(k in name for k in ("menu", "catalog", "offer", "special")):
+                return 0
+            if any(k in name for k in ("reservation", "table", "booking", "slot")):
+                return 1
+            if any(k in name for k in ("order", "checkout", "cart", "payment", "delivery")):
+                return 2
+            if any(k in name for k in ("contact", "feedback", "review", "gallery", "location", "storefront", "map")):
+                return 3
+            if any(k in name for k in ("admin", "analytics", "report", "inventory", "dashboard")):
+                return 4
+            return 3
+
+        return sorted(modules, key=_hosp_rank)
+
+    @staticmethod
+    def _consolidate_requested_capabilities(
+        core: list[dict],
+        overflow: list[dict],
+        requested_features: list[str],
+    ) -> tuple[list[dict], list[dict], list[str]]:
+        """Fold explicitly requested features (e.g. gallery, reviews, location, offers)
+        into cohesive core modules so tight budgets do not silently omit requested scope."""
+        covered_blob = " ".join(
+            f"{m.get('name', '')} {m.get('description', '')}"
+            for m in core
+            if isinstance(m, dict)
+        ).lower()
+        remaining: list[str] = []
+        for feat in requested_features:
+            f_clean = str(feat or "").strip()
+            if not f_clean:
+                continue
+            tokens = [t for t in f_clean.lower().replace("/", " ").split() if len(t) >= 4]
+            if not tokens or not any(t in covered_blob for t in tokens):
+                remaining.append(f_clean)
+
+        grouped_notes: list[str] = []
+        if remaining and core:
+            # Attach storefront/gallery/reviews/location items to storefront/contact module, else last core module.
+            storefront_idx = next(
+                (
+                    idx for idx, m in enumerate(core)
+                    if any(k in str(m.get("name", "")).lower() for k in ("storefront", "contact", "feedback", "portal", "gallery", "ui"))
+                ),
+                len(core) - 1,
+            )
+            offers_idx = next(
+                (
+                    idx for idx, m in enumerate(core)
+                    if any(k in str(m.get("name", "")).lower() for k in ("menu", "catalog", "ordering", "operations", "platform"))
+                ),
+                0,
+            )
+            offer_items = [r for r in remaining if any(k in r.lower() for k in ("offer", "promo", "event", "discount", "loyalty"))]
+            storefront_items = [r for r in remaining if r not in offer_items]
+            if offer_items:
+                mod = dict(core[offers_idx])
+                extra = "; ".join(offer_items)
+                if extra.lower() not in str(mod.get("description", "")).lower():
+                    mod["description"] = f"{str(mod.get('description', '')).rstrip('.')}. Includes {extra}."
+                core[offers_idx] = mod
+                grouped_notes.extend(offer_items)
+            if storefront_items:
+                mod = dict(core[storefront_idx])
+                extra = "; ".join(storefront_items)
+                if extra.lower() not in str(mod.get("description", "")).lower():
+                    mod["description"] = f"{str(mod.get('description', '')).rstrip('.')}. Includes {extra}."
+                core[storefront_idx] = mod
+                grouped_notes.extend(storefront_items)
+
+        return core, overflow, grouped_notes
+
+    @staticmethod
     def _scope_modules(modules: dict, context: dict, scale: str) -> dict:
         core = list(modules.get("core") or [])
         advanced = list(modules.get("advanced") or [])
         optional = list(modules.get("optional") or [])
+        reqs = context.get("requirements", {}) or {}
+        requested_features = list(context.get("core_features") or reqs.get("core_features") or [])
+        wants_all = ModuleEngine._wants_all_modules(context)
+
         if scale == "lean":
             budget_amt = context.get("budget_amount")
             currency = str(context.get("budget_currency") or context.get("currency") or "INR").upper()
@@ -254,17 +381,35 @@ class ModuleEngine(BaseEngine):
                 (budget_amt is not None and ((currency == "INR" and budget_amt <= 400_000) or (currency == "USD" and budget_amt <= 8_000)))
                 or (context.get("target_duration_weeks") is not None and int(context["target_duration_weeks"]) <= 8)
             )
-            max_core = 4 if tight else 5
-            overflow = core[max_core:] + advanced
-            core = core[:max_core]
+            # When the user explicitly requests "all modules" or 6+ features, allow up to 5 cohesive
+            # grouped modules (promoting admin/reporting from advanced if needed) and fold secondary
+            # capabilities into them instead of silently dropping to 4.
+            pool = core + advanced
+            max_core = 5 if wants_all else (4 if tight else 5)
+            core = pool[:max_core] if wants_all else core[:max_core]
+            overflow = pool[max_core:] if wants_all else (core[max_core:] + advanced)
+            # Re-compute overflow cleanly when non-wants_all sliced core above
+            if not wants_all:
+                raw_core = list(modules.get("core") or [])
+                overflow = raw_core[max_core:] + advanced
             advanced = []
+            core, overflow, grouped = ModuleEngine._consolidate_requested_capabilities(
+                core, overflow, requested_features
+            )
             optional = overflow[:4]
+            return {
+                "core": core,
+                "advanced": advanced,
+                "optional": optional,
+                "grouped_capabilities": grouped,
+                "scope_coverage_mode": "all_grouped" if wants_all and not optional else ("grouped_with_phase2" if wants_all else "lean"),
+            }
         elif scale == "standard":
             overflow = core[6:] + advanced[2:]
             core = core[:6]
             advanced = advanced[:2]
             optional = overflow[:4]
-        return {"core": core, "advanced": advanced, "optional": optional}
+        return {"core": core, "advanced": advanced, "optional": optional, "grouped_capabilities": [], "scope_coverage_mode": "standard"}
 
     def _generate_modules(self, context: dict, scale: str = "") -> dict:
         reqs = context.get("requirements", {}) or {}

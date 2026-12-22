@@ -183,7 +183,7 @@ class PricingEngine(BaseEngine):
             "total_effort_hours": sum(b["hours"] for b in breakdown.values()),
             "effort_breakdown": breakdown,
             "hourly_rates": active_rates,
-            "support_hours_included": tier_pricing["support_hours"],
+            "support_hours_included": None if is_lean else tier_pricing["support_hours"],
             "budget_fit_status": budget_fit_status,
             "payment_options": [
                 {"type": "Full Payment", "description": "100% upfront", "amount": one_time, "savings": 0},

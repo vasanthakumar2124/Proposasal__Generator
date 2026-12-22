@@ -423,6 +423,17 @@ def _extract_canonical_facts(business_context: dict) -> dict[str, Any]:
             facts["timeline_months"] = tl["total_duration_months"]
         if tl.get("total_duration_weeks") and tl.get("total_duration_months"):
             facts["timeline_summary"] = f"{tl['total_duration_weeks']} weeks ({tl['total_duration_months']} months)"
+        phases = tl.get("phases") or []
+        if isinstance(phases, list) and phases:
+            facts["phase_schedules"] = [
+                {
+                    "phase": p.get("name", ""),
+                    "weeks": p.get("week_range", ""),
+                    "modules": p.get("modules_used", []),
+                }
+                for p in phases
+                if isinstance(p, dict)
+            ]
     pr = business_context.get("pricing_data") or {}
     if isinstance(pr, dict):
         cur = resolve_currency(pr.get("currency"))
@@ -439,6 +450,25 @@ def _extract_canonical_facts(business_context: dict) -> dict[str, Any]:
             facts["five_year_tco_formatted"] = format_currency(pr["five_year_tco"], cur)
         if pr.get("optional_phase2_modules"):
             facts["optional_phase2_modules"] = pr["optional_phase2_modules"]
+    mod_data = business_context.get("module_data") or {}
+    if isinstance(mod_data, dict):
+        mods = [m.get("name", str(m)) if isinstance(m, dict) else str(m) for m in (mod_data.get("modules") or [])]
+        if mods:
+            facts["included_modules"] = mods
+        if mod_data.get("scope_coverage_mode"):
+            facts["scope_coverage_mode"] = mod_data["scope_coverage_mode"]
+    sla_data = business_context.get("sla_data") or {}
+    if isinstance(sla_data, dict) and sla_data:
+        facts["uptime_target"] = sla_data.get("uptime_guarantee", "")
+        facts["support_window"] = sla_data.get("support_window", "")
+        facts["has_service_credits"] = bool(sla_data.get("service_credits"))
+    sup_plan = ((business_context.get("support_data") or {}).get("recommended_plan") or {})
+    if isinstance(sup_plan, dict) and sup_plan:
+        facts["support_plan"] = {
+            "name": sup_plan.get("name", ""),
+            "hours": sup_plan.get("hours", ""),
+            "response_time": sup_plan.get("response_time", ""),
+        }
     stack = (business_context.get("tech_stack_data") or {}).get("technology_stack") or {}
     if isinstance(stack, dict) and stack:
         facts["tech_stack"] = {
@@ -446,4 +476,9 @@ def _extract_canonical_facts(business_context: dict) -> dict[str, Any]:
             for layer, techs in stack.items()
             if techs
         }
+        selected_lower = " ".join(n.lower() for names in facts["tech_stack"].values() for n in names)
+        candidate_excluded = ("Redis", "MQTT", "TimescaleDB", "PostGIS", "Leaflet", "Mapbox", "MongoDB", "Kafka", "HL7 FHIR", "AI/ML")
+        excluded = [tech for tech in candidate_excluded if tech.lower() not in selected_lower]
+        if excluded:
+            facts["excluded_technologies"] = excluded
     return facts

@@ -354,7 +354,8 @@
 {% if key == "deliverables" and deliverables %}
 <div id="sec-deliverables" class="section">
   <h2>Deliverables</h2>
-  <ul>{% for d in deliverables %}<li>{{ d.name or d }}{% if d.description %}: {{ d.description }}{% endif %}</li>{% endfor %}</ul>
+  {% set has_desc_deliverables = deliverables | selectattr('description', 'defined') | list | length > 0 %}
+  <ul class="{% if not has_desc_deliverables and (deliverables|length) > 6 %}deliverables-grid{% endif %}">{% for d in deliverables %}<li>{{ d.name or d }}{% if d.description %}: {{ d.description }}{% endif %}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 

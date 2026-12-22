@@ -116,9 +116,30 @@ class DiagramEngine(BaseEngine):
         ]
 
     @staticmethod
-    def _workflow_stage_rank(mod: dict) -> int:
+    def _workflow_stage_rank(mod: dict, context: dict | None = None) -> int:
         """Sort workflow modules into logical end-to-end execution order."""
         name = str(mod.get("name") or mod.get("module_name") or "").lower()
+        ctx = context or {}
+        domain = str(
+            ctx.get("domain")
+            or (ctx.get("industry_data") or {}).get("industry")
+            or ""
+        ).lower().strip()
+        is_hospitality = domain == "hospitality" or any(
+            k in name for k in ("menu", "reservation", "dining", "restaurant")
+        )
+        if is_hospitality:
+            if any(k in name for k in ("menu", "catalog", "offer", "special")):
+                return 0
+            if any(k in name for k in ("reservation", "table", "booking", "slot")):
+                return 1
+            if any(k in name for k in ("order", "checkout", "cart", "payment", "delivery")):
+                return 2
+            if any(k in name for k in ("contact", "feedback", "review", "gallery", "location", "storefront", "map")):
+                return 3
+            if any(k in name for k in ("admin", "analytics", "report", "inventory", "dashboard")):
+                return 4
+            return 3
         if any(k in name for k in ("user", "role", "auth", "rbac", "access", "portal", "intake")):
             return 0
         if any(k in name for k in ("ingest", "telemetry", "sensor", "feed", "gps", "capture")):
@@ -148,7 +169,15 @@ class DiagramEngine(BaseEngine):
 
         raw_items = [m if isinstance(m, dict) else {"name": str(m)} for m in modules[:8]]
         # Keep stable relative order among modules in the same operational stage.
-        items = sorted(raw_items, key=self._workflow_stage_rank)
+        has_hosp_context = (
+            str(context.get("domain") or (context.get("industry_data") or {}).get("industry") or "").lower().strip() == "hospitality"
+            or any(
+                any(k in str(m.get("name") or "").lower() for k in ("menu", "reservation", "dining", "restaurant"))
+                for m in raw_items
+            )
+        )
+        rank_ctx = {**context, "domain": "hospitality"} if has_hosp_context else context
+        items = sorted(raw_items, key=lambda m: self._workflow_stage_rank(m, rank_ctx))
         cols = 2 if len(items) == 4 else min(max(len(items), 1), 3)
         rows = (len(items) + cols - 1) // cols
 

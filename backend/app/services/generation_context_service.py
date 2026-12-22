@@ -18,6 +18,7 @@ calls) so the analysis layer is cheap, fast, and unit-testable.
 """
 
 import logging
+import re
 from datetime import date
 
 from app.agents.requirement_agent import RequirementAgent
@@ -50,6 +51,11 @@ DOMAIN_BUCKETS = {
     "realestate", "hospitality", "media", "manufacturing", "saas",
 }
 DOMAIN_KEYWORDS: dict[str, list[str]] = {
+    "hospitality": [
+        "restaurant", "hotel", "dining", "food service", "food delivery",
+        "hospitality", "cafe", "bistro", "catering", "bakery", "kitchen",
+        "table reservation", "menu display", "online ordering", "reservation", "guest",
+    ],
     "healthcare": ["hospital", "patient", "healthcare", "medical", "clinic", "ehr", "hipaa", "telehealth"],
     "erp": ["erp", "enterprise resource", "purchase order", "procurement", "supply chain", "accounting"],
     "fintech": ["payment", "banking", "fintech", "wallet", "payroll", "ledger", "credit", "invoice"],
@@ -57,23 +63,109 @@ DOMAIN_KEYWORDS: dict[str, list[str]] = {
     "ecommerce": ["ecommerce", "e-commerce", "online store", "marketplace", "cart", "checkout", "catalog", "shop"],
     "logistics": ["logistics", "fleet", "shipping", "delivery", "warehouse", "courier", "dispatch"],
     "realestate": ["real estate", "property", "apartment", "rental", "listing", "broker", "lease"],
-    "hospitality": ["hotel", "restaurant", "hospitality", "booking", "reservation", "guest"],
     "media": ["media", "publishing", "streaming", "news", "video", "content"],
     "manufacturing": ["manufacturing", "factory", "production", "plant", "machinery", "assembl"],
     "saas": ["saas", "multi-tenant", "subscription", "tenant"],
 }
 
+_DOMAIN_KEYWORD_PATTERNS: dict[str, tuple[re.Pattern, ...]] = {
+    bucket: tuple(
+        re.compile(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])", re.I)
+        for kw in keywords
+    )
+    for bucket, keywords in DOMAIN_KEYWORDS.items()
+}
 
-def detect_domain(text: str, selected: str | None = None) -> str | None:
-    """Best-effort domain bucket. Returns the user selection when present,
-    otherwise the first keyword match, else None (the LLM/defaults pick)."""
-    if selected:
-        return selected if selected in DOMAIN_BUCKETS or selected == "custom" else None
-    lowered = (text or "").lower()
-    for bucket, keywords in DOMAIN_KEYWORDS.items():
-        if any(k in lowered for k in keywords):
-            return bucket
-    return None
+
+def detect_domain(text: str, selected: str | None = None, *, allow_override_custom: bool = True) -> str | None:
+    """Best-effort domain bucket using word-boundary keyword scoring.
+
+    Honors an explicit named domain bucket immediately. When ``selected`` is
+    empty, ``custom``, or unrecognized, checks ``DOMAIN_KEYWORDS`` so confident
+    domain signals (e.g., restaurant/dining -> hospitality) are not masked by a
+    generic ``custom`` default.
+    """
+    sel = str(selected or "").strip().lower()
+    if sel in DOMAIN_BUCKETS:
+        return sel
+    raw_text = str(text or "")
+    if raw_text.strip() and (allow_override_custom or sel not in ("custom", "other")):
+        best_bucket: str | None = None
+        best_score = 0
+        for bucket, patterns in _DOMAIN_KEYWORD_PATTERNS.items():
+            hits = sum(1 for pat in patterns if pat.search(raw_text))
+            if hits > best_score:
+                best_score = hits
+                best_bucket = bucket
+        if best_bucket and best_score >= 1:
+            return best_bucket
+    return "custom" if sel == "custom" else None
+
+
+_CLIENT_EXPLICIT_PATTERNS: tuple[re.Pattern, ...] = (
+    re.compile(
+        r"(?:the\s+name\s+of\s+(?:the\s+)?(?:restaurant|company|client|business|hotel|store|brand|practice)\s+is|"
+        r"client\s*(?:name)?\s*(?:is|:)|prepared\s+for|restaurant\s+name\s*(?:is|:)|company\s+name\s*(?:is|:))\s+"
+        r"([A-Za-z0-9][A-Za-z0-9.&'’\-\s]{1,48}?)(?=\s*(?:,|;|\band\b|\bwith\b|\bfor\b|\bthe\b|\bbudget\b|\bduration\b|$))",
+        re.I,
+    ),
+    re.compile(
+        r"\bfor\s+([A-Z][A-Za-z0-9.&'’\-]+(?:\s+[A-Z][A-Za-z0-9.&'’\-]+){0,3}\s+(?:Restaurant|Hospital|Medicals?|Clinic|Motors|Foods|Hotels?|Holdings?|Technologies|Solutions))\b"
+    ),
+)
+_GENERIC_PROJECT_SUFFIX_RE = re.compile(
+    r"\s+\b(?:website|web\s*app(?:lication)?|mobile\s*app(?:lication)?|app(?:lication)?|portal|platform|system|software|proposal|project|solution)\b\.?$",
+    re.I,
+)
+_GENERIC_CLIENT_NAMES = frozenset({
+    "client", "customer", "software", "software project", "untitled", "untitled proposal",
+    "custom", "custom project", "custom software", "website", "web app", "web application",
+    "restaurant website", "food restaurant website", "project", "proposal", "web", "mobile",
+    "application", "platform", "portal", "system",
+})
+
+
+def extract_client_name(
+    *,
+    explicit_client_name: str | None = None,
+    project_name: str | None = None,
+    raw_text: str | None = None,
+    vendor_name: str | None = None,
+) -> str:
+    """Resolve a clean client/brand name from metadata or prompt without reusing vendor identity."""
+    vendor_norm = " ".join(str(vendor_name or "").lower().split()).strip()
+
+    def _valid(candidate: str) -> str:
+        clean = " ".join(str(candidate or "").split()).strip(" ,.-:;")
+        if not clean or len(clean) < 2:
+            return ""
+        lowered = clean.lower()
+        if lowered in _GENERIC_CLIENT_NAMES:
+            return ""
+        if vendor_norm and (lowered == vendor_norm or lowered in vendor_norm or vendor_norm in lowered):
+            return ""
+        return clean
+
+    for direct in (explicit_client_name,):
+        val = _valid(direct or "")
+        if val:
+            return val
+
+    text = str(raw_text or "")
+    for pat in _CLIENT_EXPLICIT_PATTERNS:
+        m = pat.search(text)
+        if m:
+            candidate = _valid(m.group(1))
+            if candidate:
+                return candidate
+
+    proj = str(project_name or "").strip()
+    if proj and proj.lower() not in _GENERIC_CLIENT_NAMES:
+        trimmed = _GENERIC_PROJECT_SUFFIX_RE.sub("", proj).strip()
+        val = _valid(trimmed)
+        if val:
+            return val
+    return ""
 
 
 def detect_project_type(text: str, selected: str | None = None) -> str | None:
@@ -112,6 +204,8 @@ def _apply_answers_to_requirements(requirements: dict, answers: dict | None) -> 
         updated["technical_context"] = str(answers["technical_context"]).strip()
     if answers.get("description"):
         updated["description"] = str(answers["description"]).strip()
+    if answers.get("scope_tradeoff"):
+        updated["scope_tradeoff"] = str(answers["scope_tradeoff"]).strip()
     if answers.get("core_features"):
         parsed_feats = parse_core_features_answer(answers["core_features"])
         if parsed_feats:
@@ -329,7 +423,23 @@ def find_manual_conflicts(requirements: dict) -> list[RequirementConflict]:
         conflicts.append(RequirementConflict(
             conflict_type="scope_budget_mismatch",
             source_a="core_features", source_b="budget_range",
-            description="A low budget with a large feature set creates tension; consider phasing the scope.",
+            description=(
+                f"{len(features)} capabilities requested within a constrained budget "
+                f"({requirements.get('budget_currency') or 'INR'} {requirements.get('budget_amount'):,} if specified else 'low'): "
+                "either group related storefront/admin features into cohesive core modules or phase optional extras into Phase 2."
+                if requirements.get("budget_amount")
+                else "A low budget with a large feature set creates tension; group related features into cohesive core modules or phase optional extras into Phase 2."
+            ),
+            severity="medium",
+        ))
+    if target_weeks is not None and int(target_weeks) <= 10 and len(features) >= 6:
+        conflicts.append(RequirementConflict(
+            conflict_type="scope_timeline_mismatch",
+            source_a="core_features", source_b="timeline_constraint",
+            description=(
+                f"Delivering {len(features)} distinct capabilities within {target_weeks} weeks requires "
+                "consolidating secondary features into cohesive modules or deferring optional add-ons to Phase 2."
+            ),
             severity="medium",
         ))
     return conflicts
@@ -381,10 +491,36 @@ def build_missing_questions(
     has_timeline = bool(requirements.get("target_duration_weeks") or requirements.get("timeline_constraint"))
     has_budget = bool(requirements.get("budget_amount") or requirements.get("budget_range"))
     has_desc = len(description.split()) >= 10
+    budget_amt = requirements.get("budget_amount")
+    budget_cur = str(requirements.get("budget_currency") or "INR").upper()
+    is_tight_budget = requirements.get("budget_range") == "low" or (
+        budget_amt is not None and ((budget_cur == "INR" and int(budget_amt) <= 400_000) or (budget_cur == "USD" and int(budget_amt) <= 8_000))
+    )
+    target_weeks = requirements.get("target_duration_weeks")
+    is_tight_timeline = target_weeks is not None and int(target_weeks) <= 10
+    has_scope_tradeoff = (
+        not rfp_context
+        and not requirements.get("scope_tradeoff")
+        and (len(features) >= 6 or "all modules" in description.lower())
+        and (is_tight_budget or is_tight_timeline)
+    )
 
-    # If the user already provided a well-specified prompt (budget + timeline + >=2 features + description),
-    # skip clarification Q&A completely so generation runs smoothly with zero friction.
+    # If the user already provided a well-specified prompt without scope/budget tension,
+    # skip clarification Q&A so generation runs smoothly with zero friction.
     if not rfp_context and has_features and has_timeline and has_budget and has_desc:
+        if has_scope_tradeoff:
+            return [
+                MissingInfoQuestion(
+                    id="scope_tradeoff",
+                    field="scope_tradeoff",
+                    question=(
+                        f"You requested {len(features) or 'broad'} capabilities under a lean budget/timeline. "
+                        "Should we group complementary features into 4-5 cohesive core modules to fit within the quote, or defer optional modules to Phase 2?"
+                    ),
+                    reason="Clarifies whether to consolidate all capabilities into the core budget or phase optional add-ons.",
+                    priority="medium",
+                )
+            ]
         return []
 
     present = {
@@ -563,8 +699,22 @@ def analyze_manual(
 
     if domain:
         requirements["domain"] = domain
+    else:
+        detected = detect_domain(
+            f"{client_input} {requirements.get('project_name', '')} {requirements.get('description', '')}",
+            requirements.get("domain"),
+        )
+        if detected:
+            requirements["domain"] = detected
     if project_type:
         requirements["project_type"] = project_type
+    if not requirements.get("client_name"):
+        inferred_client = extract_client_name(
+            project_name=requirements.get("project_name"),
+            raw_text=client_input,
+        )
+        if inferred_client:
+            requirements["client_name"] = inferred_client
 
     traceability = classify_manual_requirements(client_input, requirements, domain, project_type)
     conflicts = find_manual_conflicts(requirements)
