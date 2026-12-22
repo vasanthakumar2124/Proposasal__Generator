@@ -320,3 +320,45 @@ class TestCrossSectionGroundingAndDeliverablesPDF:
             # Compact 2-column grid keeps Deliverables on one page when printed by Chrome
             if len(reader.pages) > 3 and "Table of Contents" in (reader.pages[1].extract_text() or ""):
                 assert len(deliv_pages) == 1
+
+    def test_medical_lean_sla_support_amc_client_and_excluded_tech_prose(self):
+        from app.engines.sla_engine import SLAEngine
+        from app.engines.support_engine import SupportEngine
+        from app.agents.context_packager import _extract_canonical_facts
+        from app.agents.writer_agent import _sanitize_grounded_prose
+        from app.services.generation_context_service import extract_client_name
+
+        # 1. Generic domain title returns "" so cover/footer safely fall back to "Client", not "Medical"
+        assert extract_client_name(project_name="Medical Website", raw_text="Build a medical website") == ""
+
+        # 2. 5L INR medical portal: SLAEngine and SupportEngine must agree on 8x5 Basic Support
+        ctx = {
+            "pricing_data": {"pricing_tier": "standard", "currency": "INR", "one_time_cost": 500_000, "monthly_cost": 12_500, "annual_cost": 650_000, "five_year_tco": 1_250_000},
+            "budget_amount": 500_000,
+            "currency": "INR",
+            "industry_data": {"complexity": "medium", "compliance_requirements": ["HIPAA"]},
+            "tech_stack_data": {"technology_stack": {"frontend": [{"name": "React 19"}], "backend": [{"name": "FastAPI"}]}},
+        }
+        sla = SLAEngine().run(ctx)
+        ctx["sla_data"] = sla
+        support = SupportEngine().run(ctx)
+        assert sla["support_window"] == "8x5 (Business Hours)"
+        assert support["recommended_plan"]["hours"] == "8x5 (Business Hours)"
+        assert support["recommended_plan"]["name"] == "Basic Support"
+        assert "billing/checkout" not in sla["sla_tiers"][0]["description"].lower()
+
+        # 3. Canonical facts separate annual_amc_cost (1.5L) from Year 1 total annual_cost (6.5L)
+        facts = _extract_canonical_facts(ctx)
+        assert facts["annual_amc_cost"] == 150_000
+        assert "1,50,000" in facts["annual_amc_cost_formatted"]
+
+        # 4. Sanitizer removes leaked "excluded technologies" prompt phrasing
+        cleaned = _sanitize_grounded_prose(
+            {
+                "proposed_solution": {"scalability": "Scales cleanly, without requiring excluded technologies such as Redis or Kafka."},
+                "terms": {"exclusions": ["AI/ML is explicitly excluded per the excluded technologies list."]},
+            },
+            ctx,
+        )
+        assert "excluded technologies" not in cleaned["proposed_solution"]["scalability"].lower()
+        assert "excluded technologies" not in cleaned["terms"]["exclusions"][0].lower()

@@ -45,7 +45,21 @@ class SupportEngine(BaseEngine):
 
     def run(self, context: dict) -> dict:
         pricing = context.get("pricing_data", {})
-        tier = pricing.get("pricing_tier", "standard")
+        sla_data = context.get("sla_data") or {}
+        tier = str(pricing.get("pricing_tier") or "standard").strip().lower()
+        project_scale = str(context.get("project_scale") or "").strip().lower()
+        budget_amt = context.get("budget_amount")
+        currency = str(pricing.get("currency") or context.get("currency") or "INR").upper()
+        is_lean = (
+            sla_data.get("support_window") == "8x5 (Business Hours)"
+            or project_scale == "lean"
+            or (
+                budget_amt is not None
+                and ((currency == "INR" and int(budget_amt) <= 600_000) or (currency == "USD" and int(budget_amt) <= 12_000))
+            )
+        )
+        if is_lean and tier not in ("premium", "enterprise"):
+            tier = "basic"
 
         if tier not in SUPPORT_TIERS:
             tier = "standard"

@@ -122,6 +122,8 @@ _GENERIC_CLIENT_NAMES = frozenset({
     "custom", "custom project", "custom software", "website", "web app", "web application",
     "restaurant website", "food restaurant website", "project", "proposal", "web", "mobile",
     "application", "platform", "portal", "system",
+    "medical", "healthcare", "hospitality", "restaurant", "ecommerce", "fintech",
+    "education", "food", "retail", "enterprise", "saas", "ai",
 })
 
 
