@@ -174,18 +174,18 @@ export default function ProjectHub() {
         </div>
       ) : (
         <>
-          <div className="flex gap-1 border-b">
+          <div className="flex gap-1 border-b border-border/75">
             <button
               type="button"
               onClick={() => setTab('overview')}
-              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === 'overview' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-gray-900'}`}
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === 'overview' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
             >
               <LayoutDashboard className="h-4 w-4 inline mr-1.5" /> Overview
             </button>
             <button
               type="button"
               onClick={() => setTab('compliance')}
-              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === 'compliance' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-gray-900'}`}
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === 'compliance' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
             >
               <ShieldCheck className="h-4 w-4 inline mr-1.5" /> RFP &amp; Compliance
             </button>
@@ -204,7 +204,7 @@ export default function ProjectHub() {
               <div className="space-y-2">
                 <label className="text-sm font-medium">Goal</label>
                 <textarea
-                  className="w-full min-h-[90px] rounded-lg border border-gray-300 bg-white p-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-y"
+                  className="w-full min-h-[90px] rounded-lg border border-input bg-background/80 p-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none resize-y"
                   placeholder="What is the client trying to achieve?"
                   value={form.goal ?? ''}
                   onChange={(e) => setForm({ ...form, goal: e.target.value })}
@@ -250,7 +250,7 @@ export default function ProjectHub() {
               <div className="space-y-2">
                 <label className="text-sm font-medium">Notes</label>
                 <textarea
-                  className="w-full min-h-[70px] rounded-lg border border-gray-300 bg-white p-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-y"
+                  className="w-full min-h-[70px] rounded-lg border border-input bg-background/80 p-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none resize-y"
                   placeholder="Internal notes for the team"
                   value={form.notes ?? ''}
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
@@ -268,7 +268,7 @@ export default function ProjectHub() {
               <CardHeader>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <CardTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-blue-600" /> Generate Proposal for this Project</CardTitle>
+                    <CardTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-primary" /> Generate Proposal for this Project</CardTitle>
                     <CardDescription>Quick inline draft or open the 3-step guided gap-review wizard.</CardDescription>
                   </div>
                   <Button
@@ -286,7 +286,7 @@ export default function ProjectHub() {
                   <div className="space-y-2">
                     <label className="text-sm font-medium">Project Description *</label>
                     <textarea
-                      className="w-full min-h-[120px] rounded-lg border border-gray-300 bg-white p-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-y"
+                      className="w-full min-h-[120px] rounded-lg border border-input bg-background/80 p-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none resize-y"
                       placeholder="Describe the engagement scope for this proposal..."
                       value={clientInput}
                       onChange={(e) => setClientInput(e.target.value)}
@@ -295,21 +295,21 @@ export default function ProjectHub() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <select
-                      className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                      className="w-full rounded-lg border border-input bg-background/80 p-2.5 text-sm text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                       value={domain}
                       onChange={(e) => setDomain(e.target.value)}
                     >
                       {DOMAINS.map((d) => (
-                        <option key={d.value} value={d.value} className="text-gray-900">{d.label}</option>
+                        <option key={d.value} value={d.value} className="bg-popover text-popover-foreground">{d.label}</option>
                       ))}
                     </select>
                     <select
-                      className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                      className="w-full rounded-lg border border-input bg-background/80 p-2.5 text-sm text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                       value={projectType}
                       onChange={(e) => setProjectType(e.target.value)}
                     >
                       {PROJECT_TYPES.map((t) => (
-                        <option key={t.value} value={t.value} className="text-gray-900">{t.label}</option>
+                        <option key={t.value} value={t.value} className="bg-popover text-popover-foreground">{t.label}</option>
                       ))}
                     </select>
                   </div>
@@ -317,16 +317,16 @@ export default function ProjectHub() {
                     <div
                       className={`rounded-lg border p-3 text-sm space-y-2 ${
                         complianceGaps.length > 0
-                          ? 'border-amber-200 bg-amber-50 text-amber-950'
-                          : 'border-green-200 bg-green-50 text-green-950'
+                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                          : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 font-medium">
                           {complianceGaps.length > 0 ? (
-                            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                            <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
                           ) : (
-                            <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />
+                            <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
                           )}
                           <span>
                             Pre-Generation RFP Check: {complianceSummary.covered}/{complianceSummary.total} covered
@@ -397,7 +397,7 @@ export default function ProjectHub() {
                         <button
                           type="button"
                           onClick={() => navigate(`/proposals/${p._id}`)}
-                          className="w-full flex items-center justify-between rounded-lg border border-gray-200 p-3 text-left hover:border-primary hover:bg-accent/50 transition-colors"
+                          className="w-full flex items-center justify-between rounded-lg border border-border/75 p-3 text-left hover:border-primary hover:bg-accent/50 transition-colors"
                         >
                           <div>
                             <p className="text-sm font-medium">{p.title}</p>
@@ -424,7 +424,7 @@ export default function ProjectHub() {
                 ) : (
                   <ul className="space-y-2">
                     {data.data.activity.map((ev) => (
-                      <li key={ev._id} className="rounded-lg border border-gray-200 p-3">
+                      <li key={ev._id} className="rounded-lg border border-border/75 p-3">
                         <div className="flex items-center justify-between">
                           <span className="text-sm font-medium">{ev.event_type}</span>
                           <span className="text-xs text-muted-foreground">{new Date(ev.occurred_at).toLocaleString()}</span>

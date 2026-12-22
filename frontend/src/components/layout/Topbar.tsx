@@ -96,7 +96,7 @@ export function Topbar() {
       <header className="glass-header sticky top-0 z-30 flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
         {/* Command Bar Search */}
         <form onSubmit={runSearch} className="relative flex-1 max-w-lg">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="Search proposals..."
             className="h-10 rounded-xl border-border/70 bg-card/60 pl-9 pr-20 backdrop-blur-md transition-all focus-visible:border-[#C8792C]/60 focus-visible:bg-card/90"

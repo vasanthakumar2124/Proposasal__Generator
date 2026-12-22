@@ -12,23 +12,23 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/
 import { Plus, Trash2, Eye, FileText, AlertCircle } from 'lucide-react'
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: 'bg-gray-100 text-gray-800',
-  generating: 'bg-yellow-100 text-yellow-800',
-  processing: 'bg-yellow-100 text-yellow-800',
-  review: 'bg-blue-100 text-blue-800',
-  approved: 'bg-green-100 text-green-800',
-  rejected: 'bg-red-100 text-red-800',
-  sent: 'bg-purple-100 text-purple-800',
-  error: 'bg-red-100 text-red-800',
+  draft: 'border-border bg-muted text-muted-foreground',
+  generating: 'border-amber-500/25 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  processing: 'border-amber-500/25 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  review: 'border-blue-500/25 bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  approved: 'border-emerald-500/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  rejected: 'border-destructive/25 bg-destructive/15 text-destructive',
+  sent: 'border-purple-500/25 bg-purple-500/15 text-purple-700 dark:text-purple-300',
+  error: 'border-destructive/25 bg-destructive/15 text-destructive',
 }
 
 const STATUS_FILTERS = ['all', 'draft', 'review', 'approved', 'sent']
 
 const OUTCOME_COLORS: Record<string, string> = {
-  won: 'bg-green-100 text-green-800',
-  lost: 'bg-red-100 text-red-800',
-  no_decision: 'bg-gray-100 text-gray-800',
-  pending: 'bg-blue-100 text-blue-800',
+  won: 'border-emerald-500/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  lost: 'border-destructive/25 bg-destructive/15 text-destructive',
+  no_decision: 'border-border bg-muted text-muted-foreground',
+  pending: 'border-blue-500/25 bg-blue-500/15 text-blue-700 dark:text-blue-300',
 }
 
 const OUTCOME_FILTERS = ['all', 'won', 'lost', 'no_decision']

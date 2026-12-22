@@ -6,10 +6,10 @@ import { Badge } from '../ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card'
 import { FileUp, Loader2, ShieldCheck, Trash2 } from 'lucide-react'
 
-const COVERAGE_BADGES: Record<string, { label: string; cls: string }> = {
-  covered: { label: 'Covered', cls: 'bg-green-100 text-green-800' },
-  partial: { label: 'Partial', cls: 'bg-yellow-100 text-yellow-800' },
-  not_covered: { label: 'Not Covered', cls: 'bg-red-100 text-red-800' },
+const COVERAGE_BADGES: Record<string, { label: string; variant: 'success' | 'warning' | 'destructive' }> = {
+  covered: { label: 'Covered', variant: 'success' },
+  partial: { label: 'Partial', variant: 'warning' },
+  not_covered: { label: 'Not Covered', variant: 'destructive' },
 }
 
 export default function ComplianceMatrix({ projectId }: { projectId: string }) {
@@ -77,7 +77,7 @@ export default function ComplianceMatrix({ projectId }: { projectId: string }) {
             </Button>
             {rfp && <span className="text-sm text-muted-foreground">{rfp.filename}</span>}
           </div>
-          {uploadError && <p className="text-sm text-red-600">{uploadError}</p>}
+          {uploadError && <p className="text-sm text-destructive">{uploadError}</p>}
         </CardContent>
       </Card>
 
@@ -85,7 +85,7 @@ export default function ComplianceMatrix({ projectId }: { projectId: string }) {
         <Card><CardContent className="py-8 text-center text-muted-foreground text-sm">Loading RFP…</CardContent></Card>
       ) : !rfp ? (
         <Card><CardContent className="py-12 text-center">
-          <ShieldCheck className="h-10 w-10 mx-auto text-gray-300 mb-3" />
+          <ShieldCheck className="h-10 w-10 mx-auto text-muted-foreground/50 mb-3" />
           <p className="text-muted-foreground">No RFP uploaded yet. Upload a document to build the compliance matrix.</p>
         </CardContent></Card>
       ) : (
@@ -97,9 +97,9 @@ export default function ComplianceMatrix({ projectId }: { projectId: string }) {
             <CardContent>
               <div className="flex flex-wrap gap-2 mb-4">
                 <Badge variant="outline">{rfp.compliance_matrix.summary.total} requirements</Badge>
-                <Badge className="bg-green-100 text-green-800">{rfp.compliance_matrix.summary.covered} covered</Badge>
-                <Badge className="bg-yellow-100 text-yellow-800">{rfp.compliance_matrix.summary.partial} partial</Badge>
-                <Badge className="bg-red-100 text-red-800">{rfp.compliance_matrix.summary.not_covered} not covered</Badge>
+                <Badge variant="success">{rfp.compliance_matrix.summary.covered} covered</Badge>
+                <Badge variant="warning">{rfp.compliance_matrix.summary.partial} partial</Badge>
+                <Badge variant="destructive">{rfp.compliance_matrix.summary.not_covered} not covered</Badge>
               </div>
               {rfp.compliance_matrix.rows.length === 0 ? (
                 <p className="text-muted-foreground text-sm">No requirements extracted from this document.</p>
@@ -119,18 +119,18 @@ export default function ComplianceMatrix({ projectId }: { projectId: string }) {
                       {rfp.compliance_matrix.rows.map((row) => {
                         const cov = COVERAGE_BADGES[row.coverage] || COVERAGE_BADGES.partial
                         return (
-                          <tr key={row.requirement_id} className="border-b last:border-0 align-top">
+                          <tr key={row.requirement_id} className="border-b border-border/75 last:border-0 align-top">
                             <td className="py-2 pr-4">
-                              <span className="font-medium text-gray-900">{row.description}</span>
+                              <span className="font-medium text-foreground">{row.description}</span>
                             </td>
-                            <td className="py-2 pr-4 capitalize text-gray-600">{row.category}</td>
+                            <td className="py-2 pr-4 capitalize text-muted-foreground">{row.category}</td>
                             <td className="py-2 pr-4">
                               {row.mandatory
-                                ? <Badge className="bg-red-100 text-red-800">Yes</Badge>
+                                ? <Badge variant="destructive">Yes</Badge>
                                 : <Badge variant="outline">No</Badge>}
                             </td>
-                            <td className="py-2 pr-4"><Badge className={cov.cls}>{cov.label}</Badge></td>
-                            <td className="py-2 text-gray-500">{row.gap || '—'}</td>
+                            <td className="py-2 pr-4"><Badge variant={cov.variant}>{cov.label}</Badge></td>
+                            <td className="py-2 text-muted-foreground">{row.gap || '—'}</td>
                           </tr>
                         )
                       })}
@@ -150,8 +150,8 @@ export default function ComplianceMatrix({ projectId }: { projectId: string }) {
                 ) : (
                   <ul className="space-y-2">
                     {rfp.extraction.compliance_clauses.map((c) => (
-                      <li key={c.id} className="rounded-lg border border-gray-200 p-3 text-sm">
-                        <p className="text-gray-800">{c.clause}</p>
+                      <li key={c.id} className="rounded-lg border border-border/75 p-3 text-sm">
+                        <p className="text-foreground">{c.clause}</p>
                         {c.source_section && <p className="text-xs text-muted-foreground mt-1">{c.source_section}</p>}
                       </li>
                     ))}
