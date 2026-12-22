@@ -140,7 +140,7 @@ export function OpportunityIntelligenceReview({
 
         <CardContent className="space-y-4">
           {decisionError && (
-            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive" role="alert">
               {decisionError}
             </div>
           )}
@@ -148,11 +148,11 @@ export function OpportunityIntelligenceReview({
           {activeTab === 'overview' && (
             <div className="space-y-4">
               {readiness.blocking.length > 0 && (
-                <div className="rounded-md border border-red-200 bg-red-50 p-3 space-y-1">
-                  <p className="text-sm font-semibold text-red-800 flex items-center gap-1.5">
+                <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 space-y-1">
+                  <p className="text-sm font-semibold text-destructive flex items-center gap-1.5">
                     <ShieldAlert className="h-4 w-4" /> Blocking Issues
                   </p>
-                  <ul className="list-disc pl-5 text-sm text-red-700 space-y-0.5">
+                  <ul className="list-disc pl-5 text-sm text-destructive/90 space-y-0.5">
                     {readiness.blocking.map((b, i) => (
                       <li key={i}>{b}</li>
                     ))}
@@ -161,11 +161,11 @@ export function OpportunityIntelligenceReview({
               )}
 
               {readiness.warnings.length > 0 && (
-                <div className="rounded-md border border-amber-200 bg-amber-50 p-3 space-y-1">
-                  <p className="text-sm font-semibold text-amber-800 flex items-center gap-1.5">
+                <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 space-y-1">
+                  <p className="text-sm font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                     <AlertTriangle className="h-4 w-4" /> Warnings
                   </p>
-                  <ul className="list-disc pl-5 text-sm text-amber-700 space-y-0.5">
+                  <ul className="list-disc pl-5 text-sm text-amber-800/90 dark:text-amber-200/90 space-y-0.5">
                     {readiness.warnings.map((w, i) => (
                       <li key={i}>{w}</li>
                     ))}
@@ -174,11 +174,11 @@ export function OpportunityIntelligenceReview({
               )}
 
               {readiness.reasons.length > 0 && (
-                <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 space-y-1">
-                  <p className="text-sm font-semibold text-emerald-800 flex items-center gap-1.5">
+                <div className="rounded-md border border-emerald-500/35 bg-emerald-500/10 p-3 space-y-1">
+                  <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                     <CheckCircle2 className="h-4 w-4" /> Readiness Summary
                   </p>
-                  <ul className="list-disc pl-5 text-sm text-emerald-700 space-y-0.5">
+                  <ul className="list-disc pl-5 text-sm text-emerald-800/90 dark:text-emerald-200/90 space-y-0.5">
                     {readiness.reasons.map((r, i) => (
                       <li key={i}>{r}</li>
                     ))}

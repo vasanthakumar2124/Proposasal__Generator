@@ -21,12 +21,12 @@ const CATEGORY_LABELS: Record<string, string> = {
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
-  executive: 'bg-blue-100 text-blue-800',
-  full: 'bg-purple-100 text-purple-800',
-  rfp: 'bg-green-100 text-green-800',
-  technical: 'bg-orange-100 text-orange-800',
-  staffing: 'bg-cyan-100 text-cyan-800',
-  custom: 'bg-gray-100 text-gray-800',
+  executive: 'border-blue-500/25 bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  full: 'border-purple-500/25 bg-purple-500/15 text-purple-700 dark:text-purple-300',
+  rfp: 'border-emerald-500/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  technical: 'border-orange-500/25 bg-orange-500/15 text-orange-700 dark:text-orange-300',
+  staffing: 'border-cyan-500/25 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300',
+  custom: 'border-border bg-muted text-muted-foreground',
 }
 
 export default function Templates() {

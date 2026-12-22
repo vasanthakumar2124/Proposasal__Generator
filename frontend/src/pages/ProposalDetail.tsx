@@ -22,14 +22,14 @@ import SharePanel from '../components/proposal/SharePanel'
 const ProposalEditor = lazy(() => import('./ProposalEditor'))
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: 'bg-gray-100 text-gray-800',
-  generating: 'bg-yellow-100 text-yellow-800',
-  processing: 'bg-yellow-100 text-yellow-800',
-  review: 'bg-blue-100 text-blue-800',
-  approved: 'bg-green-100 text-green-800',
-  rejected: 'bg-red-100 text-red-800',
-  sent: 'bg-purple-100 text-purple-800',
-  error: 'bg-red-100 text-red-800',
+  draft: 'border-border bg-muted text-muted-foreground',
+  generating: 'border-amber-500/25 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  processing: 'border-amber-500/25 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  review: 'border-blue-500/25 bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  approved: 'border-emerald-500/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  rejected: 'border-destructive/25 bg-destructive/15 text-destructive',
+  sent: 'border-purple-500/25 bg-purple-500/15 text-purple-700 dark:text-purple-300',
+  error: 'border-destructive/25 bg-destructive/15 text-destructive',
 }
 
 const CANONICAL_SECTION_ORDER: Record<string, number> = {
@@ -288,10 +288,10 @@ export default function ProposalDetail() {
         </Badge>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white/80 px-3.5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/75 bg-card/85 px-3.5 py-2 text-card-foreground backdrop-blur-xl">
         <div className="flex flex-wrap items-center gap-3">
           <StatusControl proposalId={id!} status={proposal.status} />
-          <span className="hidden sm:inline-block h-4 w-px bg-stone-200" aria-hidden="true" />
+          <span className="hidden sm:inline-block h-4 w-px bg-border" aria-hidden="true" />
           <OutcomeControl proposalId={id!} outcome={proposal.outcome || 'pending'} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -318,7 +318,7 @@ export default function ProposalDetail() {
               <div
                 role="menu"
                 aria-label="Export options"
-                className="absolute right-0 mt-1.5 w-48 rounded-xl border border-stone-200 bg-white py-1 shadow-lg z-30"
+                className="absolute right-0 mt-1.5 w-48 rounded-xl border border-border bg-popover text-popover-foreground py-1 shadow-lg z-30"
               >
                 <button
                   type="button"
@@ -327,7 +327,7 @@ export default function ProposalDetail() {
                     setExportMenuOpen(false)
                     handleExport('pdf')
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-stone-100"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground"
                 >
                   <Download className="h-3.5 w-3.5" /> PDF Document
                 </button>
@@ -338,7 +338,7 @@ export default function ProposalDetail() {
                     setExportMenuOpen(false)
                     handleExport('docx')
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-stone-100"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground"
                 >
                   <FileDown className="h-3.5 w-3.5" /> Word (.docx)
                 </button>
@@ -349,7 +349,7 @@ export default function ProposalDetail() {
                     setExportMenuOpen(false)
                     handleExport('html')
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-stone-100"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground"
                 >
                   <FileText className="h-3.5 w-3.5" /> HTML Document
                 </button>
@@ -360,11 +360,11 @@ export default function ProposalDetail() {
                     setExportMenuOpen(false)
                     handleExport('pptx')
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-stone-100"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground"
                 >
                   <FileDown className="h-3.5 w-3.5" /> PowerPoint (.pptx)
                 </button>
-                <div className="my-1 border-t border-stone-100" />
+                <div className="my-1 border-t border-border/75" />
                 <button
                   type="button"
                   role="menuitem"
@@ -372,7 +372,7 @@ export default function ProposalDetail() {
                     setExportMenuOpen(false)
                     navigate(`/proposals/${id}/edit`)
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-stone-100"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground"
                 >
                   <PenSquare className="h-3.5 w-3.5" /> Fullscreen Edit
                 </button>
@@ -383,7 +383,7 @@ export default function ProposalDetail() {
       </div>
 
       {exportError && (
-        <div className="bg-red-50 border border-red-300 rounded-lg p-4 text-red-700 text-sm">
+        <div className="bg-destructive/10 border border-destructive/40 rounded-lg p-4 text-destructive text-sm">
           {exportError}
           <button onClick={() => setExportError(null)} className="ml-2 underline">Dismiss</button>
         </div>

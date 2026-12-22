@@ -27,9 +27,9 @@ import type { MemberRole } from '../types/member'
 import { Plus, UserPlus, Trash2, Mail } from 'lucide-react'
 
 const ROLE_BADGES: Record<string, string> = {
-  admin: 'bg-purple-100 text-purple-800',
-  editor: 'bg-blue-100 text-blue-800',
-  viewer: 'bg-gray-100 text-gray-700',
+  admin: 'border-purple-500/25 bg-purple-500/15 text-purple-700 dark:text-purple-300',
+  editor: 'border-blue-500/25 bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  viewer: 'border-border bg-muted text-muted-foreground',
 }
 
 export default function Team() {
@@ -269,11 +269,11 @@ export default function Team() {
           <CardTitle className="text-sm">Role summary</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2 text-sm">
-          <Badge className="bg-purple-100 text-purple-800">Admin — full access</Badge>
-          <Badge className="bg-blue-100 text-blue-800">
+          <Badge className={ROLE_BADGES.admin}>Admin — full access</Badge>
+          <Badge className={ROLE_BADGES.editor}>
             Editor — create and review proposals
           </Badge>
-          <Badge className="bg-gray-100 text-gray-700">Viewer — read only</Badge>
+          <Badge className={ROLE_BADGES.viewer}>Viewer — read only</Badge>
         </CardContent>
       </Card>
     </div>

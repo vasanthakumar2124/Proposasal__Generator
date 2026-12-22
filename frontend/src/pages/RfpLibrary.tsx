@@ -17,10 +17,10 @@ interface RfpEntry {
   projectStatus: string
 }
 
-function coverageLabel(pct: number): { label: string; cls: string } {
-  if (pct >= 90) return { label: `${pct}% covered`, cls: 'bg-green-100 text-green-800' }
-  if (pct >= 60) return { label: `${pct}% covered`, cls: 'bg-yellow-100 text-yellow-800' }
-  return { label: `${pct}% covered`, cls: 'bg-red-100 text-red-800' }
+function coverageLabel(pct: number): { label: string; variant: 'success' | 'warning' | 'destructive' } {
+  if (pct >= 90) return { label: `${pct}% covered`, variant: 'success' }
+  if (pct >= 60) return { label: `${pct}% covered`, variant: 'warning' }
+  return { label: `${pct}% covered`, variant: 'destructive' }
 }
 
 function nextDeadline(rfp: RfpDocument): string | null {
@@ -138,7 +138,7 @@ export default function RfpLibrary() {
                   <div className="flex flex-wrap gap-2">
                     <Badge variant="outline">{deadlines} deadline{deadlines === 1 ? '' : 's'}</Badge>
                     <Badge variant="outline">{requirements} requirement{requirements === 1 ? '' : 's'}</Badge>
-                    <Badge className={coverageLabel(coverage).cls}>{coverageLabel(coverage).label}</Badge>
+                    <Badge variant={coverageLabel(coverage).variant}>{coverageLabel(coverage).label}</Badge>
                   </div>
                   {deadline && (
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
