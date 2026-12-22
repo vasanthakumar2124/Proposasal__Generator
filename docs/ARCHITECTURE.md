@@ -1,786 +1,1472 @@
-# Proposal Intelligence Platform — Architecture Document
+# ProposalCraft AI — Production Architecture
 
-> **Author:** Architecture & Platform Engineering
-> **Status:** Target architecture (v3 → v4)
-> **Scope:** Extend the existing codebase. No rewrites. Every proposal below names the existing files it touches.
-
----
-
-## 0. Executive Summary
-
-The current codebase is a working **AI Proposal Generator** with a healthy skeleton: DDD-style domain entities, repositories, services, a LangGraph workflow, a multi-provider LLM client with cost tracking and caching, RAG over Qdrant, and an async generation pipeline. The request is to evolve it into a **Proposal Intelligence Platform** — a multi-tenant SaaS where the generator is one module inside a project-centric, knowledge-driven system, comparable to Bidara AI / RFPIO / Loopio / Proposify / Qwilr.
-
-The strategy is **extend, don't rewrite**:
-
-1. Keep the existing layering (`api → services → domain → infrastructure`), LangGraph workflow, LLM client, RAG stack, and the already-correct multi-tenant patterns (`organization_id` on every entity, RBAC via `DEFAULT_PERMISSIONS`, `require_permission` deps).
-2. Add the missing **platform spine**: knowledge hub, project-centric data model, proposal lifecycle state machine, collaboration (comments/mentions/versions), notifications, activity/audit logs, approval workflow, usage metering, and richer analytics.
-3. Fix the concrete weaknesses observed in production of this session: silent failure paths, in-memory singletons, empty infrastructure adapters, `BackgroundTasks` used as a queue, and frontend pages that render fake data.
-
-This document covers all 20 requested sections, with the "why" and "how" for each change, mapped to existing files.
-
----
-
-## 1. Existing Architecture Review
-
-### 1.1 What exists today (verified against the repo)
+## 1. Product Architecture
 
 ```
-backend/app/
-├── api/v1/          auth, users, organizations, workspaces, members,
-│                    clients, projects, proposals        → FastAPI routers
-├── admin/           router.py (health, users, organizations)
-├── analytics/       service.py (org dashboard + admin dashboard), cost_tracker.py
-├── agents/          base, requirement, writer, reviewer, rubric_checker, rag_agent
-├── billing/         router, service, schemas (Stripe, PLANS)
-├── config/          settings.py, constants.py, logging_config.py
-├── database/        mongodb.py (motor client + ensure_indexes)
-├── domain/          entities (user/org/workspace/client/project/proposal),
-│                    interfaces (repositories), value_objects (email/money/permissions),
-│                    exceptions (DomainError hierarchy)
-├── engines/         18 business engines (industry, feature, tech_stack, risk,
-│                    timeline, pricing, commercial, roi, sla, team, support,
-│                    module, automation, integration, diagram, template,
-│                    proposal_context_builder)
-├── export/          router, service, normalize, renderers (html/pdf/docx/pptx)
-├── graph/           state.py, nodes.py, edges.py, workflow.py  → LangGraph StateGraph
-├── infrastructure/  auth (jwt, password), database (mongodb, redis,
-│                    mongo_repositories/*), cache (redis_cache), log (audit, logger)
-│                    email/export/monitoring/payment/storage  → EMPTY placeholders
-├── llm/             client.py (multi-provider fallback), models.py (registry +
-│                    per-task chains), cache.py, embeddings.py, tokenizer.py, prompts/*
-├── middleware/      rate_limit.py
-├── models/          generated_proposal_model.py, proposal_model.py, subscription_model.py
-├── pricing/         engine.py
-├── rag/             loader, chunker, splitter, embeddings, vectorstore,
-│                    retriever, ingest, service, router, schemas
-├── schemas/         pydantic request/response models
-├── services/        auth, user, organization, workspace, member, client,
-│                    project, proposal, generated_proposal, upload
-└── tasks/           __init__.py (empty)
+┌─────────────────────────────────────────────────────────────┐
+│                    Presentation Layer                        │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
+│  │  Landing  │  │  Dashboard│  │Proposal  │  │  Admin   │   │
+│  │   Page   │  │          │  │  Viewer  │  │  Panel   │   │
+│  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │            React SPA (Vite + TypeScript)              │   │
+│  └──────────────────────────────────────────────────────┘   │
+├─────────────────────────────────────────────────────────────┤
+│                    API Gateway (FastAPI)                      │
+│  ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐   │
+│  │ Auth │ │Proposal│ │  AI  │ │  Org  │ │Billing│ │Admin │   │
+│  │ API  │ │  API  │ │  API  │ │  API  │ │  API  │ │  API  │   │
+│  └──────┘ └──────┘ └──────┘ └──────┘ └──────┘ └──────┘   │
+├─────────────────────────────────────────────────────────────┤
+│                    Service Layer                             │
+│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐      │
+│  │Auth Service│ │Proposal  │ │  Org     │ │Billing   │      │
+│  │          │ │Service   │ │ Service  │ │ Service  │      │
+│  └──────────┘ └──────────┘ └──────────┘ └──────────┘      │
+├─────────────────────────────────────────────────────────────┤
+│                    Business Engine Layer                      │
+│  ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐   │
+│  │Industry│ │Module  │ │Feature │ │Pricing │ │Timeline │   │
+│  │ Engine │ │ Engine │ │ Engine │ │ Engine │ │ Engine  │   │
+│  └────────┘ └────────┘ └────────┘ └────────┘ └────────┘   │
+│  ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐   │
+│  │  ROI   │ │  Risk  │ │  Team  │ │Diagram │ │Template│   │
+│  │ Engine │ │ Engine │ │ Engine │ │ Engine │ │ Engine  │   │
+│  └────────┘ └────────┘ └────────┘ └────────┘ └────────┘   │
+├─────────────────────────────────────────────────────────────┤
+│                    AI Agent Layer                             │
+│  ┌─────────────┐  ┌─────────────┐  ┌──────────────────┐   │
+│  │ Requirement │  │Proposal     │  │ Proposal Review   │   │
+│  │   Agent     │  │ Writer Agent │  │    Agent         │   │
+│  └──────┬──────┘  └──────┬──────┘  └──────────────────┘   │
+│         │                │                                   │
+│         └──────┬─────────┘                                   │
+│                ▼                                              │
+│         ┌─────────────┐                                       │
+│         │  RAG Agent  │                                       │
+│         └──────┬──────┘                                       │
+│                ▼                                              │
+│         ┌─────────────┐                                       │
+│         │    Cache    │                                       │
+│         └─────────────┘                                       │
+├─────────────────────────────────────────────────────────────┤
+│                    Data Layer                                 │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
+│  │ MongoDB  │  │  Qdrant  │  │  Redis   │  │   S3    │   │
+│  │(Primary) │  │(Vector)  │  │ (Cache)  │  │(Files)  │   │
+│  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
+└─────────────────────────────────────────────────────────────┘
 ```
 
-Frontend: React + Vite + TypeScript, Tailwind, React Router, TanStack Query, Redux Toolkit, Axios (token refresh interceptor), react-hook-form + zod. Pages: Dashboard, Login/Register, Workspace, Clients, Projects (+ detail), Generate, ProposalDetail, History, Billing, Analytics.
+## 2. System Design — Component Diagram
 
-### 1.2 The AI pipeline (LangGraph StateGraph)
+### Core Components
 
-```
-requirement → business_engines → rag → writer → reviewer → rubric_check → (retry loop) → finalizer
-```
+| Component | Technology | Purpose |
+|-----------|-----------|---------|
+| API Gateway | FastAPI | Auth, routing, rate limiting, request validation |
+| Auth Service | JWT + OAuth | Authentication, RBAC, session management |
+| Proposal Service | FastAPI | CRUD, versioning, collaboration |
+| AI Service | LangGraph | Agent orchestration pipeline |
+| Business Engines | Python | Deterministic proposal calculations |
+| RAG Engine | Qdrant + Transformers | Vector search, context retrieval |
+| Export Service | WeasyPrint/Puppeteer | PDF, DOCX, PPTX generation |
+| Diagram Engine | Mermaid + Graphviz | Dynamic diagram generation |
+| Background Jobs | Celery + Redis | Async processing, email, exports |
+| Billing | Stripe | Subscription management, payments |
+| Analytics | Custom + MongoDB | Usage tracking, proposal analytics |
 
-- `requirement_node`: requirement agent extracts requirements from `client_input`.
-- `business_engines_node`: runs the engine registry (industry/feature/tech/risk/timeline/pricing...).
-- `rag_node`: retrieves context from Qdrant collections (industry knowledge, tech, pricing, case studies, best practices, compliance, automation).
-- `writer_node`: writes proposal sections in batches with strict-JSON retries.
-- `reviewer_node` + `rubric_node`: quality gate; rubric failure re-runs the writer (bounded retries).
-- `finalizer_node`: assembles system sections and exports.
-
-Generation is **asynchronous** (`GeneratedProposalService.start_generation` + `run_and_finalize`, FastAPI `BackgroundTasks`); the frontend polls the proposal doc until it leaves `processing`.
-
-### 1.3 Multi-tenancy, auth, RBAC (already partially in place)
-
-- Every entity carries `organization_id`; routers scope queries by `get_current_org`.
-- JWT access (15 min) + refresh (7 days) with token-type enforcement (`verify_access_token` / `verify_refresh_token`).
-- RBAC: `UserRole` (admin/editor/viewer), `DEFAULT_PERMISSIONS[role]`, `require_permission(...)` dependency, `User.has_permission` with role-default fallback.
-- Rate limiting middleware, audit log helper, analytics cost tracker.
-
----
-
-## 2. Strengths
-
-| Area | Evidence |
-|---|---|
-| Clean layering | `api → services → domain → infrastructure`; repositories behind interfaces (`domain/interfaces/*_repo.py`) |
-| DDD seeds | Real `entities`, `value_objects`, `exceptions` — not anemic schemas |
-| Multi-tenant discipline | `organization_id` scoping everywhere; org-level RBAC defaults |
-| Provider-agnostic LLM | `MODEL_REGISTRY` + per-complexity chains with fallback and per-call cost/latency logging |
-| Cost control | `cost_tracker.py`, token estimation, per-token pricing on models |
-| Quality gate | Reviewer + rubric with bounded writer retry loop |
-| RAG groundwork | Loader/chunker/splitter/embed/vectorstore/retriever all present |
-| Async UX | Background generation + polling UI (avoids 5-min HTTP timeouts) |
-| Export breadth | HTML/PDF/DOCX/PPTX renderers |
-| Audit + permissions | `audit.py`, `permissions.py` value object |
-| Test discipline | 159 unit tests passing |
-
----
-
-## 3. Weaknesses (observed, with file references)
-
-These are **architectural**, not cosmetic. Several caused real incidents this session.
-
-1. **No dependency injection container.** Services are instantiated inside routers (`AuthService()`, `ProjectService()` in `api/v1/*.py`) and `llm_client` is a module singleton. Testing and cross-cutting concerns (metrics, tracing, retries) are bolted on ad hoc.
-2. **`BackgroundTasks` is not a queue.** `generated_proposal_service.py` runs long LLM pipelines in-process: a worker restart kills generations, there is no retry/visibility, and concurrent generation scales with uvicorn workers (resource exhaustion seen live: NVIDIA `Worker local total request limit reached (33/32)`). No idempotency keys → duplicate proposals on retry.
-3. **Empty infrastructure adapters.** `infrastructure/{email,export,monitoring,payment,storage}/__init__.py` are placeholders. Storage is local filesystem; email/notifications don't exist.
-4. **LLM cache is an in-memory dict** (`llm/cache.py`), so it resets on restart and doesn't work across workers. Redis exists but is not used for it.
-5. **Rate limiter is a middleware without a store** — inspect `middleware/rate_limit.py` for in-memory counters; restart/lost visibility, no per-tenant budgets.
-6. **RBAC is coarse.** Permission lists are static per role; no org-level role overrides (ABAC), no resource-level ownership checks beyond `organization_id` equality (e.g., `projects.py` compares `project.organization_id != user.organization_id` inline).
-7. **No proposal lifecycle.** `ProposalStatus` is `draft/processing/review/approved/rejected/sent/error` — a single enum, no transitions, no timestamps per stage, no required approvals.
-8. **No versioning/collaboration.** `proposal.version` exists as an int but nothing writes versions, comments, mentions, or diffs.
-9. **No knowledge hub.** RAG collections exist, but the Workspace has no structured knowledge model (company profile, services, portfolio, pricing rules, templates, legal clauses, brand assets) and no pipeline from uploaded PDFs → clean → classify → chunk → embed. `rag/ingest.py` is manual.
-10. **No activity/notification system.** `audit.py` writes logs, but there are no activity feeds, in-app notifications, or email/Slack/Teams delivery.
-11. **Analytics is aggregation-only.** No win-rate, revenue, AI usage/token trends, proposal quality scores, or productivity metrics; no per-user dashboards.
-12. **Billing is Stripe-shaped only** (`billing/service.py`): no Razorpay, no credits/AI-token metering, no invoices, no storage metering; `PLANS` in `billing/schemas.py` is static.
-13. **Frontend has dead/fake modules**: Dashboard previously rendered hardcoded proposals (fixed), Topbar search/bell are non-functional, no editor, no project-centric navigation, no realtime.
-14. **Observability gaps.** Logging exists (`logging_config.py`), but no structured request tracing, no OpenTelemetry, no metrics endpoint, no error tracking; async failures surface only via `generation_metadata.error` and a polling `error` status.
-15. **Testing is unit-heavy, e2e-light.** No API contract tests, no workflow-level tests, no frontend tests.
-16. **Cost/quality coupling.** The fallback chain silently downgrades to weak models (observed: 8b writer → rubric failures → retries → 3–5 min generations); there is no explicit "acceptable model" policy or user-visible quality indicator.
-
----
-
-## 4. Missing Modules (requested vs. current)
-
-| Requested | Status | First step |
-|---|---|---|
-| Multi-tenancy / Orgs / Members / RBAC | Partial (exists) | Add org-level role overrides + ABAC policies |
-| Workspace as Knowledge Hub | **Missing** | `knowledge/` domain + ingest pipeline (Section 7, 9) |
-| Knowledge Builder (clean → classify → chunk → embed) | **Missing** | `knowledge/pipeline.py` wrapping existing `rag/` primitives |
-| Clients (contacts, activity, history) | Partial | Extend `client.py` entity + `client_service.py` |
-| Projects as the center | Partial (CRUD only) | Project aggregates: requirements, docs, meetings, budget, risks, activities |
-| Proposal Studio (rich editor) | **Missing** | Frontend editor page + backend section CRUD + AI assist endpoints |
-| Proposal Lifecycle / Approvals | **Missing** | Status state machine + `approvals` collection + workflow |
-| Versioning / Comparison | **Missing** | `proposal_versions` collection + snapshot service |
-| Collaboration (comments, mentions) | **Missing** | `comments` collection + notifications |
-| Share links / Client portal / E-signature | **Missing** | `share_links`, portal tokens, esign adapter |
-| Domain-specific business engines | Partial (generic engines) | Domain registry: `engines/domains/*` |
-| Specialized agents | Partial (6 agents) | Extend to 16 single-responsibility agents (Section 12) |
-| Knowledge: templates, clauses, brand assets | **Missing** | `knowledge/` types |
-| Notifications (email/Slack/Teams) | **Missing** | `infrastructure/notifications/` |
-| Integrations (HubSpot/Salesforce/Jira/Drive/...) | **Missing** | `integrations/` + webhook framework |
-| Activity logs / Audit | Partial | Activity feed + unified event log |
-| Analytics v2 (win rate, AI usage, quality) | Partial | Extend `analytics/service.py` |
-| Billing v2 (Razorpay, credits, invoices) | Partial | `billing/` adapters + usage metering |
-| Queue / workers (Celery/Redis) | **Missing** | `tasks/` + worker |
-| Object storage | **Missing** | `infrastructure/storage/s3.py` |
-| Observability (tracing, metrics) | **Missing** | OpenTelemetry + `monitoring/` |
-| API v2 with versioning | Missing (v1 only) | `api/v2/` overlay |
-
----
-
-## 5. Improved Architecture
-
-### 5.1 Guiding principles
-
-1. **Extend the existing layers.** `api → services → domain → infrastructure` stays. We add an explicit **application layer** (use-cases) later; for now services double as use-cases and gain constructor injection.
-2. **Domain-driven aggregates.** The platform has 6 aggregates: `Organization`, `Workspace` (knowledge hub), `Client`, `Project`, `Proposal` (lifecycle + versions), `Subscription`.
-3. **Event-driven internally.** A lightweight in-process event bus now; Redis pub/sub when multiple workers run. Events: `proposal.generated`, `proposal.approved`, `knowledge.ingested`, `usage.metered`.
-4. **Everything retrievable.** All knowledge goes through one pipeline into Qdrant with provenance (`source_entity_type`, `source_id`, `tenant_id`).
-5. **Tenancy is a cross-cutting concern.** `TenantContext` (org_id + user + permissions) resolved once per request and injected; no router repeats `get_current_org` chains.
-6. **Queues for heavy work, endpoints for light.** Background LLM work moves from `BackgroundTasks` to a Redis-backed queue with idempotency keys.
-7. **Usage metering as a platform primitive.** Every LLM call, export, and storage write produces a usage event → credits/token budgets and analytics consume the same stream.
-
-### 5.2 Target layering (mapped to existing folders)
+## 3. Clean Architecture Layers
 
 ```
-┌───────────────────────────────────────────────────────────────┐
-│ API layer          app/api/v1 (existing) + app/api/v2 (new)   │
-│                    routers → services; versioning strategy     │
-├───────────────────────────────────────────────────────────────┤
-│ Application layer  app/services/* (extend) + app/tasks/*       │
-│                    use-cases: generate, approve, share, ingest │
-│                    event bus: app/events/* (new)               │
-├───────────────────────────────────────────────────────────────┤
-│ Domain layer       app/domain/entities, value_objects,         │
-│                    interfaces (extend), new aggregates         │
-│                    app/engines/* (domain logic)                │
-│                    app/graph/* (AI workflow = domain process)  │
-├───────────────────────────────────────────────────────────────┤
-│ Infrastructure    app/infrastructure/* (fill the empties:      │
-│                    storage, email, notifications, payments,    │
-│                    monitoring; repos, cache, queue adapters)   │
-│                   app/llm/* app/rag/* app/export/*             │
-└───────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────┐
+│                  API Layer (routes/)                      │
+│  FastAPI routers — thin controllers, no business logic   │
+├─────────────────────────────────────────────────────────┤
+│                  Service Layer (services/)                │
+│  Orchestration, coordination, transaction management     │
+├─────────────────────────────────────────────────────────┤
+│                  Domain Layer (domain/)                   │
+│  Entities, value objects, business rules, interfaces     │
+├─────────────────────────────────────────────────────────┤
+│               Infrastructure Layer (infrastructure/)      │
+│  DB adapters, external APIs, cache, file storage         │
+├─────────────────────────────────────────────────────────┤
+│               Engine Layer (engines/)                     │
+│  Pure Python business logic, no I/O                      │
+├─────────────────────────────────────────────────────────┤
+│               AI Agent Layer (agents/)                    │
+│  LLM orchestration via LangGraph                         │
+└─────────────────────────────────────────────────────────┘
 ```
 
-Hexagonal view: domain in the middle; `interfaces/` are ports; `infrastructure/mongo_repositories/`, `llm/client.py`, `rag/vectorstore.py`, `export/renderers/`, `billing/service.py` are adapters. The `services/` layer orchestrates ports, and FastAPI routers are the delivery mechanism. This is already 80% true — we make it explicit by removing direct construction.
+### Dependency Rule
+- API Layer → Service Layer → Domain Layer ← Infrastructure Layer
+- Engines are stateless — called by Service Layer
+- Agents are stateful — orchestrated by LangGraph workflows
 
----
+## 4. Database Design — MongoDB Collections
 
-## 6. Folder Structure (v4 target — deltas marked)
-
-New/modified paths only; everything else stays.
-
-```
-backend/app/
-├── api/
-│   ├── v1/                          # unchanged, freeze as-is (stability)
-│   └── v2/                          # NEW: project-centric surface
-│       ├── api.py                   # mounts after v1, prefix /api/v2
-│       ├── projects.py              # project aggregate endpoints
-│       ├── studio.py                # sections CRUD, AI assist (rewrite/expand/...)
-│       ├── lifecycle.py             # status transitions, approvals
-│       ├── knowledge.py             # knowledge hub CRUD + ingest triggers
-│       ├── collaborations.py        # comments, mentions, share links
-│       ├── notifications.py         # in-app feed + preferences
-│       └── webhooks.py              # inbound/outbound webhook registry
-├── application/                     # NEW: explicit use-cases (thin, async)
-│   ├── __init__.py
-│   ├── generate_proposal.py         # wraps existing GeneratedProposalService
-│   ├── approve_proposal.py
-│   ├── ingest_knowledge.py
-│   └── meter_usage.py
-├── events/                          # NEW: in-process event bus + payloads
-│   ├── bus.py
-│   └── handlers/                    # notify, audit, analytics, usage
-├── knowledge/                       # NEW: Knowledge Hub domain
-│   ├── types.py                     # CompanyProfile, Service, CaseStudy, Template,
-│   │                                # LegalClause, BrandAsset, PricingRule, ...
-│   ├── service.py                   # CRUD + ownership checks
-│   ├── pipeline.py                  # clean → classify → chunk → embed → index
-│   └── schemas.py
-├── lifecycle/                       # NEW: proposal state machine
-│   ├── machine.py                   # states, allowed transitions, guards
-│   ├── approvals.py                 # approval requests, per-role required gates
-│   └── versions.py                  # snapshot/diff/restore
-├── collaborations/                  # NEW
-│   ├── comments.py                  # threads, mentions (user_id refs)
-│   └── share.py                     # share links, client portal tokens, expiry
-├── agents/                          # EXTEND: 16 single-responsibility agents
-│   ├── base.py                      # existing (add AgentResult typing)
-│   ├── clarification_agent.py       # NEW
-│   ├── question_agent.py            # NEW
-│   ├── industry_classifier.py       # NEW
-│   ├── business_analysis.py         # NEW
-│   ├── feature_recommender.py       # NEW
-│   ├── tech_recommender.py          # NEW
-│   ├── architecture_agent.py        # NEW
-│   ├── timeline_agent.py            # NEW
-│   ├── cost_estimator.py            # NEW
-│   ├── risk_analyst.py              # NEW
-│   ├── compliance_agent.py          # NEW
-│   ├── quality_agent.py             # NEW (replaces ad-hoc rubric)
-│   ├── formatting_agent.py          # NEW
-│   └── export_agent.py              # NEW (chooses renderer)
-│   # existing: requirement, writer, reviewer, rubric_checker stay
-├── engines/
-│   ├── base_engine.py               # existing (add registry pattern)
-│   ├── registry.py                  # NEW: domain → engine mapping
-│   └── domains/                     # NEW
-│       ├── healthcare.py            # terminology, compliance (HIPAA), features
-│       ├── government.py            # tender/RFP compliance
-│       ├── manufacturing.py
-│       ├── retail.py
-│       ├── education.py
-│       ├── erp.py
-│       ├── crm.py
-│       ├── finance.py
-│       ├── construction.py
-│       └── realestate.py
-│   # existing 18 engines stay untouched
-├── graph/
-│   ├── workflow.py                  # EXTEND: new nodes/edges (see §12)
-│   ├── nodes.py                     # EXTEND
-│   ├── edges.py                     # EXTEND: conditional transitions
-│   └── checkpointer.py              # NEW: langgraph checkpointing (Redis/Mongo)
-├── infrastructure/
-│   ├── di/container.py              # NEW: composition root
-│   ├── storage/s3.py                # FILL: S3-compatible object storage
-│   ├── email/sendgrid.py            # FILL: transactional email
-│   ├── notifications/               # FILL: in-app + Slack + Teams + webhooks
-│   ├── payments/razorpay.py         # FILL: second payment adapter
-│   ├── monitoring/otel.py           # FILL: OpenTelemetry tracing/metrics
-│   ├── cache/llm_redis.py           # NEW: Redis-backed LLM cache
-│   └── queue/                       # NEW
-│       ├── producer.py              # enqueue generation/ingest/export jobs
-│       └── consumer.py              # worker entrypoints
-├── tasks/                           # FILL: worker jobs (Celery or ARQ)
-│   ├── celery_app.py
-│   └── jobs.py                      # generate_proposal, ingest_document, export_all
-├── billing/
-│   ├── service.py                   # EXTEND: payment gateway interface
-│   ├── razorpay.py                  # NEW
-│   └── credits.py                   # NEW: AI credit ledger
-├── analytics/
-│   ├── service.py                   # EXTEND: win rate, AI usage, quality, trends
-│   └── usage.py                     # NEW: meter LLM/export/storage events
-├── integrations/                    # NEW
-│   ├── registry.py                  # connector interface + OAuth store
-│   ├── hubspot.py                   # (phase 4)
-│   ├── salesforce.py
-│   ├── jira.py
-│   ├── drive.py
-│   ├── sharepoint.py
-│   └── slack_teams.py               # notification channels
-└── middleware/
-    ├── tenant_context.py            # NEW: resolve + stash tenant
-    └── rate_limit.py                # MODIFY: Redis-backed token bucket
-```
-
-Frontend (feature-sliced, extending current structure):
-
-```
-frontend/src/
-├── pages/                    # existing pages stay; add:
-│   ├── ProjectHub.tsx        # project-centric dashboard (requirements, docs,
-│   │                         #   timeline, budget, risks, proposals)
-│   ├── ProposalStudio.tsx    # rich editor + AI assist toolbar + comments
-│   ├── Approvals.tsx         # my-approvals queue
-│   ├── KnowledgeBase.tsx     # knowledge hub manager + ingest status
-│   └── ClientProfile.tsx     # contacts, history, activity timeline
-├── features/                 # NEW: feature modules (editor, approvals, knowledge)
-├── components/               # existing ui/ stays; add editor/, charts/
-├── hooks/                    # existing; add useRealtime.ts (SSE), useVersion.ts
-├── api/                      # existing; add studio.ts, lifecycle.ts, knowledge.ts
-└── lib/                      # existing; add p2p? no — realtime client
-```
-
----
-
-## 7. Module Responsibilities (v4)
-
-| Module | Responsibility | Key files |
-|---|---|---|
-| `api/` | HTTP delivery, validation, versioning | v1 frozen; v2 new |
-| `application/` | Use-cases: generate, approve, ingest, meter | new |
-| `services/` | Orchestration + transactions | existing, DI-injected |
-| `domain/` | Entities, rules, ports (interfaces) | extend with new aggregates |
-| `engines/` | Domain logic (business analysis) | existing + `domains/` registry |
-| `knowledge/` | Workspace knowledge hub, provenance | new |
-| `lifecycle/` | Proposal state machine, approvals, versions | new |
-| `collaborations/` | Comments, mentions, share links | new |
-| `agents/` | Single-responsibility AI agents | extend to 16 |
-| `graph/` | Orchestrates agents into workflow | extend, checkpointed |
-| `llm/` | Model registry, providers, caching, tokens | existing + Redis cache |
-| `rag/` | Vector retrieval + ingestion primitives | existing |
-| `export/` | Renderers (html/pdf/docx/pptx) | existing |
-| `billing/` | Plans, subscriptions, credits, invoices | extend with Razorpay + credits |
-| `analytics/` | Dashboards, usage metering, cost tracking | extend |
-| `events/` | Domain events + handlers | new |
-| `tasks/` | Background workers (queue consumer) | new |
-| `infrastructure/` | Adapters: storage, email, notify, payments, monitoring, cache, queue | fill empties |
-| `middleware/` | Tenant context, rate limiting | extend |
-| `config/` | Settings, constants | existing |
-| `admin/` | Platform admin | existing, extend with usage tables |
-
----
-
-## 8. Domain Model
-
-### 8.1 Aggregates and boundaries
-
-```
-Organization
- ├─ Members (User + role + permissions)
- ├─ Workspaces ──────────────── Knowledge Hub
- │    ├─ CompanyProfile, Services, Industries, Technologies
- │    ├─ Portfolio, CaseStudies, Certifications, TeamMembers
- │    ├─ PricingRules, ProposalTemplates, LegalClauses
- │    ├─ BrandAssets, CompanyDocuments (pdf/brochures/images/logos/videos)
- │    └─ → all ingested into RAG with provenance
- ├─ Clients (Company + Contacts + Tags + ActivityTimeline)
- │    └─ Projects
- ├─ Projects (the center)
- │    ├─ Requirements, Documents, Meetings, Emails
- │    ├─ Timeline, Budget, Risks, CostEstimate, Architecture
- │    ├─ Proposals ── Proposal Lifecycle
- │    │    ├─ Versions (snapshots + diff)
- │    │    ├─ Approvals (role-gated transitions)
- │    │    ├─ Comments / Mentions
- │    │    └─ Share links / Client portal / e-sign
- │    └─ Activities (event log)
- └─ Subscription (plan, usage ledger, credits)
-```
-
-### 8.2 Entity deltas (existing files to extend)
-
-- `domain/entities/project.py` — add: `requirements: list[RequirementRef]`, `documents: list[ObjectRef]`, `meetings`, `emails`, `budget: Money`, `risks`, `timeline`, `cost_estimate`, `activities`.
-- `domain/entities/client.py` — add: `contacts: list[Contact]`, `tags`, `activity_timeline`, `previous_projects`.
-- `domain/entities/proposal.py` — add `lifecycle: LifecycleState`, `approvals: list[ApprovalRecord]`, `current_version_id`, `share_links`.
-- `domain/entities/workspace.py` — becomes the knowledge hub root: `knowledge_assets: list[KnowledgeAssetRef]`.
-- New: `domain/entities/knowledge_asset.py`, `domain/entities/approval.py`, `domain/entities/proposal_version.py`, `domain/entities/comment.py`, `domain/entities/notification.py`, `domain/entities/usage_event.py`.
-
-### 8.3 Why this matters
-
-Without an aggregate boundary, "Project" is a row. With it, every operation (add requirement, attach doc, generate proposal) is a use-case against one aggregate → consistent transactions, clear authorization point (project belongs to org), and a single activity feed source. This is the difference between a CRUD app and a platform.
-
----
-
-## 9. Database Schema
-
-### 9.1 Existing collections (keep, add indexes)
-
-```
-users, organizations, workspaces, clients, projects, proposals,
-generated_proposals, subscriptions, plans, audit_logs
-```
-
-`ensure_indexes` (`infrastructure/database/mongodb.py`) must add:
-- compound `(organization_id, created_at)` on proposals/projects/clients/workspaces — every dashboard query uses it.
-- `(organization_id, status)` on proposals.
-- TTL index on share links / notifications.
-
-### 9.2 New collections
-
-| Collection | Purpose | Key fields |
-|---|---|---|
-| `knowledge_assets` | Knowledge hub items | `org_id, workspace_id, type, title, content, file_ref, tags, status (pending/processing/ready/failed), provenance {source, chunk_ids}` |
-| `proposal_versions` | Version snapshots | `proposal_id, version, author_id, sections_snapshot, created_at, note, parent_version` |
-| `approvals` | Lifecycle gates | `proposal_id, stage, required_role, requested_by, approved_by, status, decided_at, comment` |
-| `comments` | Collaboration | `proposal_id, section_key, thread_id, author_id, body, mentions[], created_at, resolved` |
-| `notifications` | In-app feed | `org_id, user_id, type, title, body, link, read_at, created_at` |
-| `share_links` | Public/client links | `proposal_id, token, type (public/client), expires_at, access_count, created_by` |
-| `usage_events` | Metering | `org_id, user_id, type (llm/export/storage), provider, model, tokens_in, tokens_out, cost, credits, created_at` |
-| `activity_events` | Activity + audit feed | `org_id, user_id, entity_type, entity_id, action, meta, created_at` |
-| `integration_connectors` | OAuth connectors | `org_id, provider, credentials (encrypted), status, sync_state` |
-
-### 9.3 Why these collections
-
-- `usage_events` is the single source for **billing credits, AI token limits, storage metering, and analytics** — one append-only stream, multiple consumers.
-- `activity_events` replaces ad-hoc audit calls and powers the UI activity timeline, admin panel, and compliance audit with the same data.
-- `proposal_versions` keeps the proposal document immutable per version; the "live" doc in `proposals` is a pointer to the current snapshot. Diff = compare two snapshots. This is how RFPIO/Loopio handle history without custom diffs on one mutable doc.
-
----
-
-## 10. API Structure
-
-### 10.1 Versioning strategy
-
-Keep `/api/v1` **frozen** (existing clients/frontend keep working). New surface under `/api/v2` with a clean project-centric shape. `api/v1/api.py` and `api/v2/api.py` mount in `main.py`. This is a backwards-compatible overlay — no rewrite.
-
-### 10.2 v2 endpoint map (representative)
-
-```
-POST   /v2/projects                                  create project aggregate
-GET    /v2/projects/{id}                             full aggregate
-PUT    /v2/projects/{id}                             update (name, budget, timeline...)
-POST   /v2/projects/{id}/documents                   upload doc → knowledge pipeline
-POST   /v2/projects/{id}/proposals                   create draft proposal
-GET    /v2/projects/{id}/proposals                   list proposals
-POST   /v2/projects/{id}/proposals/{pid}/generate    enqueue generation (idempotency-key)
-POST   /v2/proposals/{pid}/sections/{key}            save section
-POST   /v2/proposals/{pid}/assist                    {action: rewrite|expand|summarize|grammar|tone}
-GET    /v2/proposals/{pid}/versions                  list versions
-GET    /v2/proposals/{pid}/versions/{v}/diff?vs={v2}
-POST   /v2/proposals/{pid}/lifecycle/transition      {to_status, note}
-POST   /v2/proposals/{pid}/approvals                 request approval (gate: role)
-POST   /v2/proposals/{pid}/comments                  comment/mention
-POST   /v2/proposals/{pid}/share                     create share link
-POST   /v2/knowledge/ingest                          {workspace_id, asset_ids} → pipeline job
-GET    /v2/knowledge/assets                          searchable hub list
-GET    /v2/notifications                             in-app feed
-POST   /v2/usage/meter                               (internal) usage events
-```
-
-### 10.3 Response envelope (v2 only)
+### Core Collections
 
 ```json
-{ "data": {...}, "meta": { "tenant": "org_...", "trace_id": "...", "version": 2 } }
+// organizations
+{
+  "_id": ObjectId,
+  "name": "Acme Corp",
+  "slug": "acme-corp",
+  "plan": "enterprise",         // free | starter | professional | enterprise
+  "features": ["white_label", "api_access"],
+  "branding": { "logo": "", "primary_color": "", "secondary_color": "" },
+  "settings": { "default_locale": "en", "timezone": "UTC" },
+  "status": "active",
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// users
+{
+  "_id": ObjectId,
+  "email": "user@acme.com",
+  "password_hash": "...",
+  "name": "John Doe",
+  "organization_id": ObjectId,
+  "role": "admin",              // admin | member | viewer
+  "permissions": ["proposal:create", "proposal:edit", ...],
+  "auth_provider": "email",     // email | google | github
+  "auth_provider_id": "",
+  "status": "active",
+  "last_login": ISODate,
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// workspaces
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,
+  "name": "Q1 Proposals",
+  "description": "",
+  "created_by": ObjectId,
+  "members": [ObjectId, ...],
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// clients
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,
+  "name": "TechCorp Inc.",
+  "industry": "healthcare",
+  "contact_name": "Sarah Lee",
+  "contact_email": "sarah@techcorp.com",
+  "contact_phone": "",
+  "address": "",
+  "notes": "",
+  "created_by": ObjectId,
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// projects
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,
+  "workspace_id": ObjectId,
+  "client_id": ObjectId,
+  "name": "Healthcare CRM Platform",
+  "description": "",
+  "industry": "healthcare",
+  "project_type": "crm",
+  "status": "draft",
+  "proposal_ids": [ObjectId, ...],
+  "created_by": ObjectId,
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// requirements
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,
+  "project_id": ObjectId,
+  "raw_text": "Client needs a CRM for healthcare...",
+  "structured": {
+    "project_name": "HealthCRM",
+    "domain": "healthcare",
+    "objective": "",
+    "target_users": [],
+    "functional_requirements": [],
+    "non_functional_requirements": []
+  },
+  "created_by": ObjectId,
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// proposal_contexts
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,
+  "project_id": ObjectId,
+  "requirement_id": ObjectId,
+  "industry_data": {},
+  "module_data": {},
+  "feature_data": {},
+  "automation_data": {},
+  "tech_stack_data": {},
+  "pricing_data": {},
+  "timeline_data": {},
+  "team_data": {},
+  "risk_data": {},
+  "roi_data": {},
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// proposals
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,
+  "project_id": ObjectId,
+  "client_id": ObjectId,
+  "workspace_id": ObjectId,
+  "version": 1,
+  "status": "draft",           // draft | review | approved | rejected | sent
+  "sections": {
+    "cover_page": {},
+    "executive_summary": {},
+    "client_understanding": {},
+    "proposed_solution": {},
+    "modules": [],
+    "features": {},
+    "technology_stack": {},
+    "architecture": {},
+    "workflow": {},
+    "timeline": {},
+    "pricing": {},
+    "commercials": {},
+    "roi": {},
+    "risks": [],
+    "sla": {},
+    "support": {},
+    "conclusion": {}
+  },
+  "ai_generated": true,
+  "generation_metadata": {
+    "model": "llama-3.3-70b",
+    "tokens_used": 4500,
+    "cost": 0.0027,
+    "duration_ms": 12000
+  },
+  "created_by": ObjectId,
+  "approved_by": null,
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// proposal_versions
+{
+  "_id": ObjectId,
+  "proposal_id": ObjectId,
+  "version": 2,
+  "sections": {},
+  "changes_summary": "Updated pricing section",
+  "created_by": ObjectId,
+  "created_at": ISODate
+}
+
+// templates
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,  // null = system template
+  "name": "Enterprise Software Proposal",
+  "description": "",
+  "industry": null,
+  "sections_config": {
+    "executive_summary": {"enabled": true, "order": 1},
+    "client_understanding": {"enabled": true, "order": 2},
+    ...
+  },
+  "styling": {},
+  "is_system": true,
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// knowledge_base
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,
+  "type": "case_study",         // case_study | best_practice | technology | pricing | industry
+  "title": "",
+  "content": "",
+  "metadata": {
+    "industry": "healthcare",
+    "tags": ["crm", "hipaa"]
+  },
+  "embedding_id": "qdrant-uuid",
+  "created_by": ObjectId,
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// subscriptions
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,
+  "stripe_customer_id": "",
+  "stripe_subscription_id": "",
+  "plan": "professional",
+  "status": "active",
+  "current_period_start": ISODate,
+  "current_period_end": ISODate,
+  "seats": 5,
+  "created_at": ISODate,
+  "updated_at": ISODate
+}
+
+// usage
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,
+  "user_id": ObjectId,
+  "action": "proposal_generate",
+  "tokens_used": 4500,
+  "cost": 0.0027,
+  "metadata": {"proposal_id": ObjectId, "model": "llama-3.3-70b"},
+  "created_at": ISODate
+}
+
+// audit_logs
+{
+  "_id": ObjectId,
+  "organization_id": ObjectId,
+  "user_id": ObjectId,
+  "action": "proposal.create",
+  "resource_type": "proposal",
+  "resource_id": ObjectId,
+  "details": {},
+  "ip_address": "",
+  "user_agent": "",
+  "created_at": ISODate
+}
 ```
 
-Rationale: v1 returns bare payloads; v2 adds trace propagation and tenant echo — needed for support/debugging in production.
+## 5. AI Architecture — LangGraph Agents
 
----
-
-## 11. AI Pipeline (v4)
-
-### 11.1 Current
-
-`requirement → engines → rag → writer → reviewer → rubric → finalizer` (single linear pass).
-
-### 11.2 Target (extending the same StateGraph)
+### Agent Pipeline
 
 ```
-                  ┌───────────  requirement  ───────────┐
-                  │                │                     │
-            clarification   industry_classifier      question (gaps?)
-           (if <60% conf)        │                     │
-                  └───────────────┴─────────────────────┘
-                                  │
-                         business_analysis
-                     (business_engines + domain engine
-                        from registry by classification)
-                                  │
-              feature_recommender, tech_recommender, architecture
-                                  │
-                    timeline, cost_estimator, risk, compliance
-                                  │
-                          rag (knowledge hub + org RAG)
-                                  │
-                     proposal_writer (batch sections)
-                                  │
-                     reviewer → quality_agent (score)
-                         │ fail <threshold
-                         │   └── writer re-run (bounded, per-section)
-                         ▼
-                    formatting_agent → export_agent
-                                  │
-                     finalizer → version snapshot → notify
+User Input (requirement text)
+    │
+    ▼
+┌─────────────────────────────────────────────────────────┐
+│  Requirement Agent (LLM — 1 call)                        │
+│  Extracts structured info from raw requirement text      │
+│  Output: requirement_json (Pydantic model)               │
+└─────────────────────────────────────────────────────────┘
+    │
+    ▼
+┌─────────────────────────────────────────────────────────┐
+│  RAG Agent (LLM — 1 call only when needed)              │
+│  Queries Qdrant with hybrid search                      │
+│  Reranks results with CrossEncoder                      │
+│  Compresses context (removes duplicates, low relevance) │
+│  Output: compressed_context                             │
+└─────────────────────────────────────────────────────────┘
+    │
+    ▼
+┌─────────────────────────────────────────────────────────┐
+│  Business Engines (Python — 0 LLM calls)                │
+│  IndustryEngine → ModuleEngine → FeatureEngine          │
+│  AutomationEngine → IntegrationEngine                   │
+│  TechStackEngine → TimelineEngine                       │
+│  PricingEngine → TeamEngine → ROIEngine                 │
+│  RiskEngine → CommercialEngine → SupportEngine          │
+│  SLAEngine → DiagramEngine                              │
+│  Output: proposal_context (fully structured)            │
+└─────────────────────────────────────────────────────────┘
+    │
+    ▼
+┌─────────────────────────────────────────────────────────┐
+│  Proposal Writer Agent (LLM — 1 call)                   │
+│  Takes structured context + engines output              │
+│  Generates full proposal text with all sections         │
+│  Output: proposal_content (markdown + structured)       │
+└─────────────────────────────────────────────────────────┘
+    │
+    ▼
+┌─────────────────────────────────────────────────────────┐
+│  Proposal Reviewer Agent (LLM — 1 call)                 │
+│  Reviews grammar, tone, completeness, formatting        │
+│  Suggests improvements                                  │
+│  Output: review_feedback + final_proposal               │
+└─────────────────────────────────────────────────────────┘
+    │
+    ▼
+┌─────────────────────────────────────────────────────────┐
+│  Export Engine (Python — 0 LLM calls)                  │
+│  Generates HTML, PDF, DOCX, PPTX                       │
+│  Applies branding, watermark, page numbers             │
+│  Generates diagrams via Mermaid                        │
+└─────────────────────────────────────────────────────────┘
 ```
 
-### 11.3 LangGraph design details
+**Total LLM calls per proposal: 3-4 (Requirement + RAG + Writer + optional Review)**
 
-- **Add nodes**, keep existing ones (`graph/nodes.py`, `graph/edges.py`): `clarification_node`, `classification_node`, `quality_node`, `formatting_node`.
-- **Conditional edges** (`graph/edges.py`): `requirement → clarification | classify` based on confidence; `quality → writer | formatting` based on score.
-- **Checkpointing** (`graph/checkpointer.py`, new): use `langgraph` checkpointer backed by Redis/MongoDB so interrupted/restarted generations resume — this also replaces the current "poll a status field" resilience gap.
-- **Agent registry**: `agents/base.py` gets a `@agent.register("name", complexity)` decorator; `graph/nodes.py` resolves agents by task instead of hardcoded imports → adding a new agent becomes a one-file change.
-- **Cost/quality policy**: `llm/models.py` chains get a per-task `min_quality` gate; a fallback downgrade logs a `usage_events` record with `quality_tier` so admins can see when generation degraded (today this is silent).
+## 6. Business Engines (0 LLM calls)
 
-### 11.4 Why
+| Engine | Responsibility | Data Source |
+|--------|---------------|-------------|
+| IndustryEngine | Maps project domain to industry patterns, compliance needs | MongoDB `industries` collection |
+| ModuleEngine | Recommends modules based on industry + project type | Module knowledge base |
+| FeatureEngine | Generates feature matrix from modules + industry standards | Feature patterns library |
+| AutomationEngine | Identifies automation opportunities per industry | Automation patterns |
+| IntegrationEngine | Recommends integrations (ERP, CRM, payment, etc.) | Integration catalog |
+| TechStackEngine | Recommends technology stack per project type | Tech stack knowledge base |
+| TimelineEngine | Generates timeline with phases, milestones, dependencies | Effort estimation data |
+| PricingEngine | Calculates pricing based on modules, effort, complexity | Pricing rules + hourly rates |
+| TeamEngine | Recommends team composition per project scope | Resource profiles |
+| ROIEngine | Calculates ROI, payback period, TCO | Industry benchmarks |
+| RiskEngine | Identifies risks per industry + project type | Risk patterns |
+| CommercialEngine | Generates payment terms, commercials | Pricing config |
+| SupportEngine | Generates support plan tiers | Support packages |
+| SLAEngine | Generates SLA tiers based on project criticality | SLA templates |
+| DiagramEngine | Generates all diagrams via Mermaid | Context data |
+| TemplateEngine | Applies proposal template styling | Template config |
+| ProposalContextBuilder | Assembles final context for LLM writer | All engine outputs |
 
-The current pipeline is one linear pass with one retry loop. Real proposal intelligence needs: clarification (bidara-style), classification (drives the domain engine), gap questions, and a proper quality gate. All of this extends the existing graph — no new framework, no rewrite of `writer_agent.py` or `reviewer_agent.py`.
+## 7. RAG Architecture
 
----
+### Collections (Qdrant)
 
-## 12. Agents — Single Responsibility (v4)
+| Collection | Content | Chunk Size | Embedding Model |
+|-----------|---------|------------|-----------------|
+| proposal_examples | High-quality proposal examples | 512 tokens | BAAI/bge-base-en-v1.5 |
+| industry_knowledge | Industry-specific patterns | 384 tokens | BAAI/bge-small-en-v1.5 |
+| technology_knowledge | Tech stack descriptions | 256 tokens | BAAI/bge-small-en-v1.5 |
+| pricing_data | Pricing benchmarks | 256 tokens | BAAI/bge-small-en-v1.5 |
+| case_studies | Implementation case studies | 512 tokens | BAAI/bge-base-en-v1.5 |
+| best_practices | Development best practices | 384 tokens | BAAI/bge-small-en-v1.5 |
+| automation_patterns | Automation opportunities | 256 tokens | BAAI/bge-small-en-v1.5 |
+| compliance_standards | Government/industry compliance | 512 tokens | BAAI/bge-base-en-v1.5 |
 
-| Agent | Responsibility | Replaces/extends |
-|---|---|---|
-| Requirement | Extract requirements from client_input | existing `requirement_agent.py` |
-| Clarification | Ask missing-info questions, update requirement | **new** |
-| Question | Generate Q&A for unclear requirements | **new** |
-| Industry Classifier | Classify industry/domain → picks engine | **new** |
-| Business Analysis | Deep domain analysis via engine registry | wraps `business_engines_node` |
-| Feature Recommender | Recommend features (engine-informed) | `feature_engine.py` wrapper |
-| Tech Recommender | Technology stack | `tech_stack_engine.py` wrapper |
-| Architecture | Solution architecture | `architecture_agent.py` **new**, uses diagram engine |
-| Timeline | Phases/milestones | `timeline_engine.py` wrapper |
-| Cost Estimator | Effort/pricing/ROI | `pricing/commercial/roi_engine.py` wrappers |
-| Risk Analyst | Risks + mitigations | `risk_engine.py` wrapper |
-| Compliance | Compliance mapping (domain-specific) | `compliance.py` prompt + domain engines |
-| Proposal Writer | Write sections | existing `writer_agent.py` |
-| Reviewer | Review for depth/accuracy | existing `reviewer_agent.py` |
-| Quality | Score against rubric → gate | `rubric_checker.py` evolution |
-| Formatting | Output formatting (markdown, structure) | **new** |
-| Export | Pick renderer + export | `export/` wrapper |
-
-The wrappers above are **1:1 with existing engines** — the split is organizational, not new compute. This satisfies "single responsibility" without throwing away the 18 engines.
-
----
-
-## 13. Frontend Architecture (v4)
-
-### 13.1 Routing (extend, don't break)
+### Search Pipeline
 
 ```
-/dashboard            → existing (now real data)
-/workspace            → existing
-/workspace/:id/knowledge → NEW knowledge hub manager
-/clients/:id          → NEW client profile (contacts, history, activity)
-/projects             → existing
-/projects/:id         → NEW Project Hub (requirements, docs, budget, risks, proposals)
-/generate             → existing (becomes: create project + generate first proposal)
-/proposals/:id        → existing detail
-/proposals/:id/studio → NEW Proposal Studio (editor + AI assist + comments + versions)
-/approvals            → NEW approval queue
-/analytics, /billing  → existing
+Query → Embedding → Hybrid Search (Dense + Sparse)
+    → Metadata Filtering (industry, project_type)
+    → CrossEncoder Reranking (top 20 → top 5)
+    → Context Compression (remove redundant chunks)
+    → Final Context (≤2000 tokens for LLM)
 ```
 
-### 13.2 State strategy
+## 8. API Design — RESTful Endpoints
 
-- **TanStack Query** remains for server state (it already is) — add `useRealtime` for SSE updates instead of polling where possible (generation status, notifications). Keep polling as fallback.
-- **Redux** remains for auth/workspace session state only (already the pattern). Do not move server state into Redux.
-- **Proposal Studio editor**: TipTap (ProseMirror) — JSON doc model maps 1:1 to `proposals.sections`, enabling section-level AI assist and comments anchored to section keys (matches `collaborations/` design).
-
-### 13.3 AI assist UX
-
-`POST /v2/proposals/{pid}/assist` with `{action, section_key, instruction}` → queued job → SSE update on the section → inline "diff applied" toast + version bump. No page reload, no full regeneration.
-
----
-
-## 14. Backend Architecture (v4)
-
-### 14.1 Dependency injection (composition root)
-
-`infrastructure/di/container.py`:
-
-```python
-# container.py (sketch)
-from app.infrastructure.database.mongo_repositories.user_repo import MongoUserRepository
-from app.services.auth_service import AuthService
-
-class Container:
-    def __init__(self):
-        self.user_repo = MongoUserRepository()
-        ...
-    def auth_service(self) -> AuthService:
-        return AuthService(user_repo=self.user_repo, org_repo=self.org_repo)
+### Authentication
+```
+POST   /api/v1/auth/register
+POST   /api/v1/auth/login
+POST   /api/v1/auth/refresh
+POST   /api/v1/auth/logout
+GET    /api/v1/auth/me
+PUT    /api/v1/auth/me
+POST   /api/v1/auth/forgot-password
+POST   /api/v1/auth/reset-password
+POST   /api/v1/auth/google
 ```
 
-FastAPI `Depends` wiring: routers depend on container-provided services via a small `get_service(ServiceType)` dependency. **Why:** today every router does `AuthService()`; tests can't substitute fakes, and cross-cutting decorators (tracing, metering) can't wrap calls. This is a mechanical refactor of constructor calls only — no logic change. `AuthService` already accepts repos in its constructor, so this closes an existing seam.
-
-### 14.2 Events
-
-`events/bus.py`: sync in-process dispatch now (single worker), Redis pub/sub later. Handlers: notifications, activity log, audit log, usage metering, analytics refresh. **Why:** decouples "proposal generated" from "send email + record usage + update analytics" — adding a handler is a registration, not a change to the generation path.
-
-### 14.3 Queue
-
-`infrastructure/queue/` + `tasks/` (Celery + Redis recommended; ARQ if avoiding a broker dependency):
-
-- `generate_proposal` (moves off `BackgroundTasks`)
-- `ingest_document` (knowledge pipeline)
-- `export_all`, `send_notification`
-
-**Why:** background LLM work must survive restarts, retry with backoff, and scale horizontally. Keep `BackgroundTasks` only for sub-second jobs (cache warm). `start_generation` gains `Idempotency-Key` support (dedupe on `(org, project, request_hash)`).
-
-### 14.4 Storage
-
-`infrastructure/storage/s3.py` — S3-compatible (MinIO locally, AWS/GCS/Wasabi prod). `upload_service.py` routes blobs to it; `knowledge_assets.file_ref` and proposal exports store there; local disk becomes the dev-only adapter. **Why:** multi-instance deployments can't share local disk; e-sign and share links need signed URLs.
-
-### 14.5 Caching
-
-- `infrastructure/cache/llm_redis.py`: Redis-backed LLM cache (key = hash(prompt + model)), replacing the in-memory dict. Survives restarts, shared across workers → real cost savings (duplicate prompts from the 5-min polling loop alone).
-- Analytics aggregates cached in Redis with TTL + invalidation on `activity_events`.
-
-### 14.6 Rate limiting
-
-`middleware/rate_limit.py` → Redis token bucket keyed `org_id` (burst) + `user_id` (fairness). Limits become plan data (`billing/schemas.py` PLANS gains `rate_limits`), so Free vs Enterprise differ.
-
----
-
-## 15. Deployment Architecture
-
-### 15.1 Dev (today, works)
-
+### Organizations
 ```
-uvicorn (8000)  ── MongoDB (local)
-vite (5173)     ── Redis (local)
-                 ── Qdrant (cloud)
+GET    /api/v1/orgs
+GET    /api/v1/orgs/{id}
+PUT    /api/v1/orgs/{id}
+GET    /api/v1/orgs/{id}/members
+POST   /api/v1/orgs/{id}/members
+PUT    /api/v1/orgs/{id}/members/{userId}
+DELETE /api/v1/orgs/{id}/members/{userId}
 ```
 
-### 15.2 Target (Docker Compose → managed)
-
+### Workspaces
 ```
-                        ┌──────────── Load Balancer (nginx) ────────────┐
-                        │                                               │
-                 api workers (uvicorn xN)                      frontend (static / CDN)
-                        │                                               │
-   ┌────────────────────┼────────────────────┐                          │
-MongoDB Atlas      Redis (cache+queue)   Qdrant (vector)        S3/MinIO (objects)
-   │                                                                    │
-Celery workers (generate, ingest, export)  ──  LLM providers (groq/openai/nvidia/...)
+GET    /api/v1/workspaces
+POST   /api/v1/workspaces
+GET    /api/v1/workspaces/{id}
+PUT    /api/v1/workspaces/{id}
+DELETE /api/v1/workspaces/{id}
 ```
 
-- API: 2–4 uvicorn workers behind nginx; `--workers` with sticky session not needed (JWT).
-- Workers: Celery concurrency tuned by model latency; generation job queued with TTL.
-- Frontend: `npm run build` → CDN/object storage; env-config injected at deploy (`VITE_API_URL`).
-- Observability: OpenTelemetry → (self-hosted Grafana+Prometheus or managed), structured JSON logs → Loki/ELK. `infrastructure/monitoring/` fills this gap.
-- One-command local: add `docker-compose.yml` at repo root (mongo, redis, qdrant, minio, api, worker, frontend).
+### Clients
+```
+GET    /api/v1/clients
+POST   /api/v1/clients
+GET    /api/v1/clients/{id}
+PUT    /api/v1/clients/{id}
+DELETE /api/v1/clients/{id}
+```
+
+### Projects
+```
+GET    /api/v1/projects
+POST   /api/v1/projects
+GET    /api/v1/projects/{id}
+PUT    /api/v1/projects/{id}
+DELETE /api/v1/projects/{id}
+```
+
+### Requirements
+```
+POST   /api/v1/requirements/analyze    (LLM)
+GET    /api/v1/requirements/{id}
+PUT    /api/v1/requirements/{id}
+```
+
+### Proposals
+```
+GET    /api/v1/proposals
+POST   /api/v1/proposals
+GET    /api/v1/proposals/{id}
+PUT    /api/v1/proposals/{id}
+DELETE /api/v1/proposals/{id}
+POST   /api/v1/proposals/{id}/generate    (triggers AI pipeline)
+POST   /api/v1/proposals/{id}/duplicate
+POST   /api/v1/proposals/{id}/archive
+PUT    /api/v1/proposals/{id}/sections/{section}
+GET    /api/v1/proposals/{id}/versions
+GET    /api/v1/proposals/{id}/versions/{versionId}
+POST   /api/v1/proposals/{id}/restore/{versionId}
+POST   /api/v1/proposals/{id}/approve
+POST   /api/v1/proposals/{id}/submit
+POST   /api/v1/proposals/{id}/share
+```
+
+### AI Features
+```
+POST   /api/v1/ai/generate          (full pipeline)
+POST   /api/v1/ai/rewrite           (rewrite section)
+POST   /api/v1/ai/improve           (improve section)
+POST   /api/v1/ai/summarize         (summarize proposal)
+POST   /api/v1/ai/translate         (translate proposal)
+POST   /api/v1/ai/review            (review proposal)
+POST   /api/v1/ai/score             (score proposal)
+POST   /api/v1/ai/optimize          (optimize section)
+POST   /api/v1/ai/compare           (compare versions)
+```
+
+### Exports
+```
+POST   /api/v1/exports/pdf
+POST   /api/v1/exports/docx
+POST   /api/v1/exports/html
+POST   /api/v1/exports/pptx
+GET    /api/v1/exports/{id}/download
+```
+
+### Templates
+```
+GET    /api/v1/templates
+POST   /api/v1/templates
+GET    /api/v1/templates/{id}
+PUT    /api/v1/templates/{id}
+DELETE /api/v1/templates/{id}
+```
+
+### Knowledge Base
+```
+GET    /api/v1/knowledge
+POST   /api/v1/knowledge/upload
+GET    /api/v1/knowledge/{id}
+DELETE /api/v1/knowledge/{id}
+POST   /api/v1/knowledge/search
+POST   /api/v1/knowledge/ingest
+```
+
+### Billing
+```
+GET    /api/v1/billing/plan
+GET    /api/v1/billing/invoices
+POST   /api/v1/billing/create-checkout-session
+POST   /api/v1/billing/cancel
+POST   /api/v1/billing/webhook
+```
+
+### Admin
+```
+GET    /api/v1/admin/orgs
+GET    /api/v1/admin/orgs/{id}
+PUT    /api/v1/admin/orgs/{id}
+GET    /api/v1/admin/usage
+GET    /api/v1/admin/analytics
+GET    /api/v1/admin/logs
+```
+
+### Analytics
+```
+GET    /api/v1/analytics/proposals
+GET    /api/v1/analytics/usage
+GET    /api/v1/analytics/users
+GET    /api/v1/analytics/revenue
+GET    /api/v1/analytics/dashboard
+```
+
+## 9. Frontend Architecture
+
+### Component Tree
+```
+App
+├── Layout
+│   ├── Sidebar
+│   │   ├── NavLinks
+│   │   ├── WorkspaceSwitcher
+│   │   └── UserMenu
+│   ├── Topbar
+│   │   ├── Search
+│   │   ├── Notifications
+│   │   └── ProfileDropdown
+│   └── MainContent
+├── Pages
+│   ├── Landing
+│   │   ├── Hero
+│   │   ├── Features
+│   │   ├── Templates
+│   │   ├── Pricing
+│   │   └── Footer
+│   ├── Auth
+│   │   ├── LoginForm
+│   │   ├── RegisterForm
+│   │   └── ForgotPassword
+│   ├── Dashboard
+│   │   ├── StatsCards
+│   │   ├── RecentProposals
+│   │   ├── ActivityFeed
+│   │   └── QuickActions
+│   ├── Workspace
+│   │   ├── ProjectList
+│   │   ├── ClientList
+│   │   └── KanbanBoard
+│   ├── ProposalGenerator
+│   │   ├── RequirementForm
+│   │   ├── ClientSelect
+│   │   ├── TemplateSelect
+│   │   ├── ProgressStepper
+│   │   └── GenerationPreview
+│   ├── ProposalViewer
+│   │   ├── ProposalNav
+│   │   ├── SectionRenderer
+│   │   ├── DiagramRenderer (Mermaid)
+│   │   ├── ChartRenderer (Recharts)
+│   │   ├── PricingTable
+│   │   └── ExportMenu
+│   ├── ProposalEditor
+│   │   ├── RichTextEditor
+│   │   ├── SectionEditor
+│   │   ├── DragDropSection
+│   │   └── AIAssistant
+│   ├── Settings
+│   │   ├── Profile
+│   │   ├── Organization
+│   │   ├── Branding
+│   │   ├── Billing
+│   │   └── Members
+│   ├── KnowledgeBase
+│   │   ├── DocumentList
+│   │   ├── UploadForm
+│   │   └── SearchResults
+│   └── Admin
+│       ├── OrganizationList
+│       ├── UsageDashboard
+│       ├── AuditLogs
+│       └── SystemHealth
+└── Shared Components
+    ├── DataTable
+    ├── Modal
+    ├── Toast
+    ├── LoadingSpinner
+    ├── EmptyState
+    ├── ErrorBoundary
+    ├── ConfirmDialog
+    └── FileUpload
+```
+
+### State Management (Redux Toolkit)
+```
+store/
+├── authSlice         — user, token, org
+├── workspaceSlice    — current workspace, projects
+├── proposalSlice     — proposals, current proposal
+├── clientSlice       — clients
+├── templateSlice     — templates
+├── notificationSlice — notifications
+├── uiSlice           — sidebar, modals, theme
+└── adminSlice        — admin data
+```
+
+### Data Fetching (React Query)
+```
+Query keys:
+  ['workspaces']
+  ['projects', workspaceId]
+  ['clients', orgId]
+  ['proposals', projectId]
+  ['proposal', proposalId]
+  ['proposal', proposalId, 'versions']
+  ['templates']
+  ['knowledge', query]
+  ['analytics', dashboard]
+  ['usage']
+
+Mutations:
+  generateProposal
+  updateProposal
+  deleteProposal
+  exportProposal
+  uploadDocument
+  ...
+```
+
+## 10. Folder Structure — Production Ready
+
+### Backend (backend/)
+```
+backend/
+├── app/
+│   ├── __init__.py
+│   ├── main.py                          # FastAPI app factory
+│   ├── dependencies.py                   # Global DI
+│   │
+│   ├── api/                             # API Layer
+│   │   ├── __init__.py
+│   │   ├── v1/
+│   │   │   ├── __init__.py
+│   │   │   ├── api.py                   # Router aggregator
+│   │   │   ├── auth.py                  # Auth endpoints
+│   │   │   ├── users.py                 # User endpoints
+│   │   │   ├── organizations.py         # Org endpoints
+│   │   │   ├── workspaces.py            # Workspace endpoints
+│   │   │   ├── clients.py               # Client endpoints
+│   │   │   ├── projects.py              # Project endpoints
+│   │   │   ├── proposals.py             # Proposal CRUD
+│   │   │   ├── proposal_ai.py           # AI generation endpoints
+│   │   │   ├── proposal_export.py       # Export endpoints
+│   │   │   ├── templates.py             # Template endpoints
+│   │   │   ├── knowledge.py             # Knowledge base endpoints
+│   │   │   ├── billing.py               # Billing endpoints
+│   │   │   ├── admin.py                 # Admin endpoints
+│   │   │   ├── analytics.py             # Analytics endpoints
+│   │   │   └── webhooks.py              # Stripe webhooks
+│   │   └── deps.py                      # Route dependencies
+│   │
+│   ├── schemas/                         # Pydantic request/response
+│   │   ├── __init__.py
+│   │   ├── auth.py
+│   │   ├── organization.py
+│   │   ├── workspace.py
+│   │   ├── client.py
+│   │   ├── project.py
+│   │   ├── proposal.py
+│   │   ├── template.py
+│   │   ├── knowledge.py
+│   │   ├── billing.py
+│   │   ├── analytics.py
+│   │   ├── ai.py                        # AI request/response schemas
+│   │   └── common.py                    # Pagination, filters, etc.
+│   │
+│   ├── domain/                          # Domain Layer (business entities)
+│   │   ├── __init__.py
+│   │   ├── entities/
+│   │   │   ├── __init__.py
+│   │   │   ├── user.py
+│   │   │   ├── organization.py
+│   │   │   ├── workspace.py
+│   │   │   ├── client.py
+│   │   │   ├── project.py
+│   │   │   ├── proposal.py
+│   │   │   ├── template.py
+│   │   │   └── knowledge.py
+│   │   ├── value_objects/
+│   │   │   ├── __init__.py
+│   │   │   ├── money.py
+│   │   │   ├── address.py
+│   │   │   ├── email.py
+│   │   │   ├── phone.py
+│   │   │   ├── date_range.py
+│   │   │   └── permissions.py
+│   │   ├── interfaces/                  # Repository interfaces
+│   │   │   ├── __init__.py
+│   │   │   ├── user_repo.py
+│   │   │   ├── org_repo.py
+│   │   │   ├── proposal_repo.py
+│   │   │   └── ...
+│   │   └── exceptions.py
+│   │
+│   ├── services/                        # Service Layer
+│   │   ├── __init__.py
+│   │   ├── auth_service.py
+│   │   ├── user_service.py
+│   │   ├── organization_service.py
+│   │   ├── workspace_service.py
+│   │   ├── client_service.py
+│   │   ├── project_service.py
+│   │   ├── proposal_service.py
+│   │   ├── proposal_generation_service.py
+│   │   ├── export_service.py
+│   │   ├── template_service.py
+│   │   ├── knowledge_service.py
+│   │   ├── billing_service.py
+│   │   ├── analytics_service.py
+│   │   └── notification_service.py
+│   │
+│   ├── engines/                         # Business Engines (Pure Python)
+│   │   ├── __init__.py
+│   │   ├── base_engine.py               # Abstract base
+│   │   ├── industry_engine.py
+│   │   ├── module_engine.py
+│   │   ├── feature_engine.py
+│   │   ├── automation_engine.py
+│   │   ├── integration_engine.py
+│   │   ├── tech_stack_engine.py
+│   │   ├── timeline_engine.py
+│   │   ├── pricing_engine.py
+│   │   ├── team_engine.py
+│   │   ├── roi_engine.py
+│   │   ├── risk_engine.py
+│   │   ├── commercial_engine.py
+│   │   ├── support_engine.py
+│   │   ├── sla_engine.py
+│   │   ├── diagram_engine.py
+│   │   ├── template_engine.py
+│   │   └── proposal_context_builder.py
+│   │
+│   ├── agents/                          # AI Agent Layer
+│   │   ├── __init__.py
+│   │   ├── requirement_agent.py
+│   │   ├── rag_agent.py
+│   │   ├── proposal_writer_agent.py
+│   │   └── proposal_reviewer_agent.py
+│   │
+│   ├── graph/                           # LangGraph Workflow
+│   │   ├── __init__.py
+│   │   ├── state.py
+│   │   ├── nodes.py
+│   │   ├── edges.py
+│   │   └── workflow.py
+│   │
+│   ├── llm/                             # LLM Infrastructure
+│   │   ├── __init__.py
+│   │   ├── client.py
+│   │   ├── cache.py
+│   │   ├── models.py                    # Model configs, cost mapping
+│   │   ├── tokenizer.py                 # Token counting
+│   │   └── prompts/
+│   │       ├── __init__.py
+│   │       ├── requirement.txt
+│   │       ├── rag_formatter.txt
+│   │       ├── proposal_writer.txt
+│   │       ├── proposal_reviewer.txt
+│   │       ├── rewrite.txt
+│   │       ├── improve.txt
+│   │       ├── summarize.txt
+│   │       └── translate.txt
+│   │
+│   ├── rag/                             # RAG Infrastructure
+│   │   ├── __init__.py
+│   │   ├── client.py                    # Qdrant client
+│   │   ├── embeddings.py                # Embedding models
+│   │   ├── retriever.py                 # Search + rerank + compress
+│   │   ├── ingestor.py                  # Document ingestion pipeline
+│   │   ├── chunker.py                   # Text splitting strategies
+│   │   ├── reranker.py                  # CrossEncoder reranker
+│   │   └── collections.py              # Collection configs
+│   │
+│   ├── infrastructure/                  # Infrastructure Layer
+│   │   ├── __init__.py
+│   │   ├── database/
+│   │   │   ├── __init__.py
+│   │   │   ├── mongodb.py               # Motor client
+│   │   │   ├── redis.py                 # Redis client
+│   │   │   └── mongo_repositories/      # Repository implementations
+│   │   │       ├── __init__.py
+│   │   │       ├── user_repo.py
+│   │   │       ├── org_repo.py
+│   │   │       ├── proposal_repo.py
+│   │   │       └── ...
+│   │   ├── cache/
+│   │   │   ├── __init__.py
+│   │   │   ├── redis_cache.py
+│   │   │   └── memory_cache.py
+│   │   ├── storage/
+│   │   │   ├── __init__.py
+│   │   │   ├── local.py
+│   │   │   ├── s3.py
+│   │   │   └── interfaces.py
+│   │   ├── payment/
+│   │   │   ├── __init__.py
+│   │   │   ├── stripe_client.py
+│   │   │   └── interfaces.py
+│   │   ├── email/
+│   │   │   ├── __init__.py
+│   │   │   ├── sendgrid_client.py
+│   │   │   └── templates/
+│   │   ├── export/
+│   │   │   ├── __init__.py
+│   │   │   ├── pdf_exporter.py
+│   │   │   ├── docx_exporter.py
+│   │   │   ├── html_exporter.py
+│   │   │   ├── pptx_exporter.py
+│   │   │   └── base.py
+│   │   ├── auth/
+│   │   │   ├── __init__.py
+│   │   │   ├── jwt.py
+│   │   │   ├── oauth.py
+│   │   │   └── password.py
+│   │   ├── logging/
+│   │   │   ├── __init__.py
+│   │   │   ├── logger.py
+│   │   │   └── audit.py
+│   │   └── monitoring/
+│   │       ├── __init__.py
+│   │       ├── metrics.py
+│   │       └── tracing.py
+│   │
+│   ├── tasks/                           # Celery Tasks
+│   │   ├── __init__.py
+│   │   ├── celery_app.py
+│   │   ├── proposal_tasks.py
+│   │   ├── export_tasks.py
+│   │   ├── email_tasks.py
+│   │   ├── knowledge_tasks.py
+│   │   └── cleanup_tasks.py
+│   │
+│   └── config/                          # Configuration
+│       ├── __init__.py
+│       ├── settings.py
+│       ├── logging_config.py
+│       └── constants.py
+│
+├── data/                                # Data files
+│   ├── knowledge/                       # Seed knowledge base
+│   │   ├── industries/
+│   │   ├── technologies/
+│   │   ├── pricing/
+│   │   ├── case_studies/
+│   │   └── templates/
+│   └── migrations/                      # MongoDB migrations
+│       └── 001_initial_indexes.py
+│
+├── tests/
+│   ├── __init__.py
+│   ├── conftest.py
+│   ├── unit/
+│   │   ├── engines/
+│   │   ├── services/
+│   │   └── domain/
+│   ├── integration/
+│   │   ├── api/
+│   │   └── repositories/
+│   └── fixtures/
+│       ├── users.json
+│       ├── proposals.json
+│       └── knowledge.json
+│
+├── scripts/
+│   ├── seed_knowledge.py
+│   ├── create_indexes.py
+│   └── migrate.py
+│
+├── alembic/                             # For DB migrations (if needed)
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── requirements-dev.txt
+├── Makefile
+└── .env.example
+```
+
+### Frontend (frontend/)
+```
+frontend/
+├── public/
+│   ├── favicon.svg
+│   └── icons.svg
+│
+├── src/
+│   ├── main.tsx                          # Entry point
+│   ├── App.tsx                           # Router + providers
+│   ├── vite-env.d.ts
+│   │
+│   ├── api/                              # API layer
+│   │   ├── client.ts                     # Axios instance with interceptors
+│   │   ├── auth.ts                       # Auth API calls
+│   │   ├── proposals.ts                  # Proposal API calls
+│   │   ├── clients.ts
+│   │   ├── workspaces.ts
+│   │   ├── templates.ts
+│   │   ├── knowledge.ts
+│   │   ├── billing.ts
+│   │   ├── admin.ts
+│   │   ├── analytics.ts
+│   │   ├── exports.ts
+│   │   └── ai.ts                         # AI feature API calls
+│   │
+│   ├── store/                            # Redux Toolkit
+│   │   ├── index.ts
+│   │   ├── slices/
+│   │   │   ├── authSlice.ts
+│   │   │   ├── workspaceSlice.ts
+│   │   │   ├── proposalSlice.ts
+│   │   │   ├── clientSlice.ts
+│   │   │   ├── templateSlice.ts
+│   │   │   ├── notificationSlice.ts
+│   │   │   ├── uiSlice.ts
+│   │   │   └── adminSlice.ts
+│   │   └── hooks.ts
+│   │
+│   ├── hooks/                            # Custom hooks
+│   │   ├── useAuth.ts
+│   │   ├── useProposals.ts
+│   │   ├── useClients.ts
+│   │   ├── useWorkspaces.ts
+│   │   ├── useDebounce.ts
+│   │   ├── useMediaQuery.ts
+│   │   └── useOnClickOutside.ts
+│   │
+│   ├── lib/                              # Utility functions
+│   │   ├── utils.ts
+│   │   ├── format.ts
+│   │   ├── validators.ts
+│   │   └── constants.ts
+│   │
+│   ├── types/                            # TypeScript types
+│   │   ├── index.ts
+│   │   ├── auth.ts
+│   │   ├── proposal.ts
+│   │   ├── client.ts
+│   │   ├── workspace.ts
+│   │   ├── template.ts
+│   │   ├── knowledge.ts
+│   │   ├── billing.ts
+│   │   ├── analytics.ts
+│   │   ├── api.ts                        # API response types
+│   │   └── common.ts                     # Pagination, etc.
+│   │
+│   ├── pages/
+│   │   ├── Landing.tsx
+│   │   ├── Login.tsx
+│   │   ├── Register.tsx
+│   │   ├── ForgotPassword.tsx
+│   │   ├── Dashboard.tsx
+│   │   ├── Workspace.tsx
+│   │   ├── Projects.tsx
+│   │   ├── ProjectDetail.tsx
+│   │   ├── Clients.tsx
+│   │   ├── GenerateProposal.tsx
+│   │   ├── ProposalViewer.tsx
+│   │   ├── ProposalEditor.tsx
+│   │   ├── ProposalHistory.tsx
+│   │   ├── Templates.tsx
+│   │   ├── KnowledgeBase.tsx
+│   │   ├── Settings.tsx
+│   │   ├── Billing.tsx
+│   │   ├── Admin.tsx
+│   │   ├── HelpCenter.tsx
+│   │   └── NotFound.tsx
+│   │
+│   ├── components/
+│   │   ├── ui/                           # Shadcn UI components
+│   │   │   ├── Button.tsx
+│   │   │   ├── Card.tsx
+│   │   │   ├── Input.tsx
+│   │   │   ├── Select.tsx
+│   │   │   ├── Table.tsx
+│   │   │   ├── Modal.tsx
+│   │   │   ├── Tabs.tsx
+│   │   │   ├── Badge.tsx
+│   │   │   ├── Avatar.tsx
+│   │   │   ├── DropdownMenu.tsx
+│   │   │   ├── Dialog.tsx
+│   │   │   ├── Toast.tsx
+│   │   │   ├── Tooltip.tsx
+│   │   │   ├── Progress.tsx
+│   │   │   ├── Skeleton.tsx
+│   │   │   ├── Spinner.tsx
+│   │   │   └── EmptyState.tsx
+│   │   │
+│   │   ├── layout/
+│   │   │   ├── AppLayout.tsx
+│   │   │   ├── Sidebar.tsx
+│   │   │   ├── Topbar.tsx
+│   │   │   ├── WorkspaceSwitcher.tsx
+│   │   │   ├── UserMenu.tsx
+│   │   │   ├── NotificationBell.tsx
+│   │   │   └── Footer.tsx
+│   │   │
+│   │   ├── proposal/
+│   │   │   ├── ProposalCard.tsx
+│   │   │   ├── ProposalTable.tsx
+│   │   │   ├── ProposalRenderer.tsx
+│   │   │   ├── ProposalSection.tsx
+│   │   │   ├── ProposalSidebar.tsx
+│   │   │   ├── ProposalStepper.tsx
+│   │   │   ├── ProposalVersionHistory.tsx
+│   │   │   ├── ProposalComparison.tsx
+│   │   │   └── ProposalScore.tsx
+│   │   │
+│   │   ├── generator/
+│   │   │   ├── RequirementForm.tsx
+│   │   │   ├── ClientSelector.tsx
+│   │   │   ├── TemplateSelector.tsx
+│   │   │   ├── GenerationProgress.tsx
+│   │   │   └── GenerationPreview.tsx
+│   │   │
+│   │   ├── editor/
+│   │   │   ├── RichTextEditor.tsx
+│   │   │   ├── SectionEditor.tsx
+│   │   │   ├── DragDropSections.tsx
+│   │   │   ├── EditorToolbar.tsx
+│   │   │   └── AIAssistant.tsx
+│   │   │
+│   │   ├── diagrams/
+│   │   │   ├── MermaidRenderer.tsx
+│   │   │   ├── ArchitectureDiagram.tsx
+│   │   │   ├── WorkflowDiagram.tsx
+│   │   │   ├── ModuleDiagram.tsx
+│   │   │   ├── OrgChart.tsx
+│   │   │   ├── GanttChart.tsx
+│   │   │   ├── Timeline.tsx
+│   │   │   └── DeploymentDiagram.tsx
+│   │   │
+│   │   ├── charts/
+│   │   │   ├── PricingChart.tsx
+│   │   │   ├── ROIChart.tsx
+│   │   │   ├── TimelineChart.tsx
+│   │   │   └── BudgetBreakdown.tsx
+│   │   │
+│   │   ├── knowledge/
+│   │   │   ├── DocumentCard.tsx
+│   │   │   ├── DocumentUploader.tsx
+│   │   │   ├── KnowledgeSearch.tsx
+│   │   │   └── KnowledgeCategory.tsx
+│   │   │
+│   │   ├── billing/
+│   │   │   ├── PlanCard.tsx
+│   │   │   ├── InvoiceTable.tsx
+│   │   │   └── PaymentMethod.tsx
+│   │   │
+│   │   ├── settings/
+│   │   │   ├── ProfileForm.tsx
+│   │   │   ├── OrganizationForm.tsx
+│   │   │   ├── BrandingForm.tsx
+│   │   │   ├── TeamMembers.tsx
+│   │   │   └── ApiKeys.tsx
+│   │   │
+│   │   ├── landing/
+│   │   │   ├── Hero.tsx
+│   │   │   ├── FeaturesSection.tsx
+│   │   │   ├── TemplatesSection.tsx
+│   │   │   ├── PricingSection.tsx
+│   │   │   └── CTASection.tsx
+│   │   │
+│   │   ├── auth/
+│   │   │   ├── ProtectedRoute.tsx
+│   │   │   ├── PublicRoute.tsx
+│   │   │   └── AuthGuard.tsx
+│   │   │
+│   │   └── shared/
+│   │       ├── DataTable.tsx
+│   │       ├── SearchBar.tsx
+│   │       ├── Pagination.tsx
+│   │       ├── ConfirmDialog.tsx
+│   │       ├── ErrorBoundary.tsx
+│   │       ├── LoadingOverlay.tsx
+│   │       ├── EmptyState.tsx
+│   │       ├── FileUpload.tsx
+│   │       ├── ColorPicker.tsx
+│   │       └── IconPicker.tsx
+│   │
+│   ├── styles/
+│   │   ├── globals.css                    # Tailwind imports + custom vars
+│   │   └── proposal.css                   # Proposal print styles
+│   │
+│   └── providers/
+│       ├── AuthProvider.tsx
+│       ├── ThemeProvider.tsx
+│       └── QueryProvider.tsx
+│
+├── index.html
+├── vite.config.ts
+├── tailwind.config.ts
+├── tsconfig.json
+├── tsconfig.node.json
+├── postcss.config.js
+├── components.json                       # Shadcn config
+├── package.json
+├── .eslintrc.cjs
+├── .prettierrc
+└── README.md
+```
+
+## 11. Proposal Generation Flow — Detailed
+
+```
+1. User enters requirement text on GenerateProposal page
+2. POST /api/v1/ai/generate { requirement, project_id, template_id }
+3. ProposalService.startGeneration() creates proposal record (status: generating)
+4. ProposalGenerationService invokes LangGraph workflow:
+
+   STEP 1: Requirement Agent (LLM)
+   - Takes raw text → structured requirement JSON
+   - Cache: Check if same requirement was analyzed before
+   - Output: requirement_json (Pydantic validated)
+
+   STEP 2: RAG Agent (LLM — only if needed)
+   - Creates multi-query search from requirement
+   - Searches Qdrant (hybrid search across all collections)
+   - Filters by industry + project_type metadata
+   - Reranks results (CrossEncoder)
+   - Compresses to ≤2000 tokens
+   - Cache: Check query hash
+   - Output: compressed_context
+
+   STEP 3: Business Engines (Pure Python — parallel)
+   - IndustryEngine: Lookup industry patterns
+   - ModuleEngine: Recommend modules
+   - FeatureEngine: Generate feature matrix
+   - AutomationEngine: Find automation opportunities
+   - IntegrationEngine: List integrations
+   - TechStackEngine: Recommend stack
+   - TimelineEngine: Generate phased timeline
+   - PricingEngine: Calculate costs
+   - TeamEngine: Recommend team
+   - ROIEngine: Calculate ROI
+   - RiskEngine: Identify risks
+   - CommercialEngine: Generate terms
+   - SupportEngine: Support tiers
+   - SLAEngine: SLA tiers
+   - DiagramEngine: Generate Mermaid code
+   - ProposalContextBuilder: Assemble all into structured context
+
+   STEP 4: Proposal Writer Agent (LLM — 1 call)
+   - Takes requirement_json + compressed_context + engines_context
+   - Generates full proposal text with all sections
+   - Output follows strict JSON schema
+   - Structured output per section (not free-form markdown)
+
+   STEP 5: Proposal Reviewer Agent (LLM — 1 call, optional)
+   - Reviews for grammar, tone, completeness
+   - Checks all sections are present
+   - Generates improvement suggestions
+   - Output: review + final proposal
+
+5. ProposalGenerationService saves result to MongoDB
+6. Background task triggers export generation (PDF, HTML)
+7. WebSocket notification sent to user: generation complete
+8. User views proposal in ProposalViewer
+```
+
+## 12. Cost Optimization Strategy
+
+### LLM Cost per Proposal (~$0.01-0.05)
+
+| Agent | Model | Tokens In | Tokens Out | Cost |
+|-------|-------|-----------|------------|------|
+| Requirement Agent | Groq Llama 3.3 70B (fast) | ~500 | ~300 | ~$0.0003 |
+| RAG Agent | None (cache hit) or Groq fast | ~1000 | ~500 | ~$0.0006 |
+| Proposal Writer | Groq Llama 3.3 70B | ~4000 | ~4000 | ~$0.0047 |
+| Proposal Reviewer | Groq fast 8B | ~4000 | ~500 | ~$0.0004 |
+| **Total** | | | | **~$0.006** |
+
+### Optimization Techniques
+
+1. **Prompt Compression**: Strip whitespace, redundant instructions from prompts
+2. **Embedding Cache**: Cache all embeddings in Redis (key: text hash)
+3. **LLM Response Cache**: Cache LLM responses by (prompt_hash, model) in Redis
+4. **RAG Cache**: Cache search results by query hash + filters (TTL: 1 hour)
+5. **Requirement Cache**: Cache requirement analysis by text hash (TTL: 24 hours)
+6. **Proposal Cache**: Cache completed proposals by context hash (TTL: 7 days)
+7. **Token Budgeting**: Count tokens before sending; truncate context to fit
+8. **Dynamic Model Selection**: Simple tasks → fast cheap model; complex → full model
+9. **Batch Embeddings**: Batch all embedding requests in RAG pipeline
+10. **Background Processing**: LLM calls in background → user gets notification
+11. **Streaming**: Stream proposal generation for real-time UX
+12. **Knowledge Pre-computation**: Pre-compute common patterns, no LLM needed
+
+### Annual Cost Projection (10,000 proposals/month)
+
+| Item | Monthly | Annual |
+|------|---------|--------|
+| LLM API (Groq) | $60 | $720 |
+| Qdrant Cloud | $25 | $300 |
+| MongoDB Atlas | $57 | $684 |
+| Redis Cloud | $15 | $180 |
+| Server (2 × $40) | $80 | $960 |
+| SendGrid | $15 | $180 |
+| Stripe (2.9% + $0.30) | ~$290 | ~$3,480 |
+| **Total** | **~$542** | **~$6,504** |
+
+## 13. Security Architecture
+
+```
+┌─────────────────────────────────────────────┐
+│          Request Flow                        │
+│                                             │
+│ Client → Rate Limiter → JWT Validation      │
+│            → Multi-Tenant Isolation         │
+│            → RBAC Check                     │
+│            → Input Validation               │
+│            → Rate Limit (per user/org)      │
+│            → Audit Log                      │
+│            → Controller                     │
+└─────────────────────────────────────────────┘
+```
+
+- **JWT**: Access (15min) + Refresh (7 days) token pair
+- **Password**: bcrypt with 12 rounds
+- **Rate Limiting**: 100 req/min per user, 1000 req/min per org
+- **Prompt Injection**: Input sanitization, pattern blocking
+- **Encryption**: AES-256 at rest for sensitive fields
+- **File Upload**: File type validation, size limits (10MB), scan
+- **RBAC**: Role hierarchy: admin > editor > viewer
+- **Multi-Tenant**: All queries filter by organization_id
+- **Audit Log**: All CUD operations logged
+- **CORS**: Whitelist allowed origins
+- **Helmet**: Security headers (via middleware)
+- **API Keys**: HMAC-signed keys for programmatic access
+
+## 14. Performance Architecture
+
+```
+┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+│   Client     │────▶│   FastAPI    │────▶│   MongoDB    │
+│   (React)    │     │  (Async)     │     │  (Indexed)   │
+└──────┬───────┘     └──────┬───────┘     └──────────────┘
+       │                    │                    │
+       │                    │                    │
+       ▼                    ▼                    ▼
+┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+│  Redis Cache │     │  Redis Queue │     │   Qdrant     │
+│  (API Cache) │     │  (Celery)    │     │  (Vector DB) │
+└──────────────┘     └──────┬───────┘     └──────────────┘
+                            │
+                            ▼
+                     ┌──────────────┐
+                     │  Background  │
+                     │  Workers     │
+                     │  (Celery)    │
+                     └──────────────┘
+```
+
+- **Async I/O**: All I/O operations async (httpx, motor, aioredis)
+- **Connection Pooling**: MongoDB (maxPoolSize=50), Redis (max connections)
+- **Indexing**: All query patterns indexed in MongoDB
+- **Pagination**: All list endpoints paginated (cursor or offset)
+- **Lazy Loading**: Frontend loads sections on demand
+- **Virtualization**: Long lists virtualized (react-window)
+- **Bundle Splitting**: Route-based code splitting in frontend
+- **Image Optimization**: WebP format, lazy loading
+- **CDN**: Static assets served via CDN
+- **Database Optimization**: Aggregation pipelines, covered queries
+- **N+1 Prevention**: Batch loading, eager loading
+
+## 15. Development Roadmap — 12 Phases
+
+### Phase 1: Foundation (Week 1-2)
+**Objective**: Project scaffolding, clean architecture base, auth
+
+Files to create:
+- Backend: Project structure, config, dependencies, domain entities, auth system
+- Frontend: Vite + TS + Tailwind + Shadcn setup, auth pages, layout
+
+### Phase 2: Multi-Tenant Core (Week 3)
+**Objective**: Organizations, workspaces, user management, RBAC
+
+### Phase 3: CRUD Services (Week 4)
+**Objective**: Clients, projects, proposals CRUD with repository pattern
+
+### Phase 4: Business Engines (Week 5-6)
+**Objective**: All 17 business engines with comprehensive test coverage
+
+### Phase 5: AI Agent Pipeline (Week 7-8)
+**Objective**: LangGraph workflow, requirement agent, RAG agent, writer agent, reviewer agent
+
+### Phase 6: RAG Infrastructure (Week 8-9)
+**Objective**: Qdrant collections, embedding pipeline, hybrid search, reranking, ingestion
+
+### Phase 7: Export System (Week 9-10)
+**Objective**: PDF, DOCX, HTML, PPTX exporters with identical formatting
+
+### Phase 8: Diagram Engine (Week 10)
+**Objective**: Mermaid diagram generation for all diagram types
+
+### Phase 9: Frontend Complete (Week 11-14)
+**Objective**: All pages, components, proposal viewer, editor, generator
+
+### Phase 10: Billing & Payments (Week 15)
+**Objective**: Stripe integration, subscription plans, usage tracking
+
+### Phase 11: Admin & Analytics (Week 16)
+**Objective**: Admin panel, analytics dashboard, audit logs, monitoring
+
+### Phase 12: Production Hardening (Week 17-18)
+**Objective**: Docker, CI/CD, monitoring, load testing, security audit, documentation
+
+## 16. Deployment Architecture
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                     Cloudflare CDN                        │
+├─────────────────────────────────────────────────────────┤
+│                   Load Balancer (HAProxy)                 │
+├────────────────────┬────────────────────┬────────────────┤
+│   FastAPI App 1    │   FastAPI App 2    │   FastAPI App 3│
+│   (API Server)     │   (API Server)     │   (API Server) │
+├────────────────────┴────────────────────┴────────────────┤
+│                   Redis Cluster (Cache + Queue)           │
+├────────────────────┬────────────────────┬────────────────┤
+│   Celery Worker 1  │   Celery Worker 2  │  Celery Beat   │
+├────────────────────┴────────────────────┴────────────────┤
+│            MongoDB Replica Set (Primary + 2 Secondaries)  │
+├──────────────────────────────────────────────────────────┤
+│                    Qdrant Cluster                          │
+├──────────────────────────────────────────────────────────┤
+│                    S3 Compatible Storage                   │
+└──────────────────────────────────────────────────────────┘
+```
+
+### Docker Services
+```
+services:
+  api:        FastAPI app (3 replicas)
+  worker:     Celery worker (2 replicas)
+  beat:       Celery beat scheduler
+  redis:      Redis cache + broker
+  mongodb:    MongoDB replica set
+  qdrant:     Qdrant vector DB
+  nginx:      Reverse proxy
+  frontend:   Nginx serving React SPA
+```
+
+## 17. Future Scalability Plan
+
+### Horizontal Scaling
+- API servers: Stateless → add more replicas
+- Celery workers: Increase queue consumers
+- MongoDB: Shard by organization_id
+- Qdrant: Multi-node cluster with replication
+- Redis: Cluster mode for cache
+
+### Feature Scaling
+- Real-time collaboration (WebSockets + CRDT)
+- Team workspace with concurrent editing
+- AI model fine-tuning on organization data
+- Custom AI agents per organization
+- Marketplace for proposal templates
+- API for third-party integrations
+- White-label SaaS offering
+- Multi-language proposal generation
+- Offline proposal editing (PWA)
 
 ---
-
-## 16. Multi-tenant Design
-
-### 16.1 Current (already correct)
-
-- `organization_id` on every aggregate; `get_current_org` from the token; repos query by org.
-
-### 16.2 Hardening
-
-1. **Tenant context middleware** (`middleware/tenant_context.py`): resolve `org_id + user + permissions` once; routers/use-cases read it instead of repeating `Depends(get_current_user)` chains. Removes the "forgot to scope" class of bugs.
-2. **Index enforcement**: `(organization_id, ...)` compound indexes on every org-scoped collection (already partially in `ensure_indexes`).
-3. **Cross-tenant leak tests**: contract tests asserting `orgA` cannot read `orgB` rows for every collection (the `project.organization_id != user.organization_id` inline checks in `projects.py` become a reusable `ensure_tenant_access(entity, org_id)` guard).
-4. **ABAC (phase 3)**: `policies.py` — rules like `proposal:approve` only for `manager+` AND `org.plan != free`; evaluated before transition. RBAC remains the default; ABAC adds context (org plan, entity state).
-5. **Billing isolation**: usage metering per org; plan limits enforced at the service boundary (`PlanLimitExceededError` already exists in `domain/exceptions.py` — wire it into generation/export/ingest).
-
----
-
-## 17. Security Design
-
-| Concern | Current | v4 action |
-|---|---|---|
-| AuthN | JWT access+refresh, type-checked | Keep. Add refresh-token rotation + reuse detection (store `token_version` on user) |
-| AuthZ | RBAC permission lists | Keep + ABAC policies + `ensure_tenant_access` guard |
-| Secrets | `.env` gitignored | Keep; add `SECRETS` via env/kms in deploy |
-| Prompt injection | None | `llm/client.py`: add input sanitization pass for uploaded docs (strip instruction-like blocks), agent-side "ignore embedded instructions" system prompt |
-| SSRF | None (RAG loaders may fetch URLs) | `rag/loader.py`: block private IP ranges on URL ingestion |
-| Uploads | `MAX_UPLOAD_SIZE_MB`, local disk | Virus scan hook (ClamAV container), stored in S3 with private bucket + signed URLs |
-| PII | None | Field-level redaction in activity/audit logs; mask emails/phones in exports when configured |
-| E-sign | n/a | Adapter (DocuSign/PandaDoc) with webhook verification |
-| Webhooks | Stripe only | Outbound signature (HMAC) + inbound verification |
-| CORS | List-based | Keep; tighten per environment |
-| Rate limits | In-memory | Redis + per-plan budgets (see §14.6) |
-| Audit | `audit.py` | Unified `activity_events`; admin read-only access |
-
----
-
-## 18. Scalability Strategy
-
-1. **Stateless API** — JWT auth already; object storage + queue make workers stateless. Add uvicorn workers now, containers later.
-2. **Cache first** — Redis LLM cache (biggest lever: repeated prompts), RAG result cache (`ENABLE_RAG_CACHE` already exists — wire it to Redis), analytics TTL cache.
-3. **Queue everything slow** — generation, ingestion, exports off the request path (Celery). API latency becomes ~50ms regardless of LLM latency.
-4. **Model cost routing** — already in `llm/models.py` chains; add per-org plan budget → automatic tier downgrade policy + admin alerts (`usage_events` feeds this).
-5. **Read scaling** — analytics reads go to a secondary Mongo replica / cached aggregates, not live counts.
-6. **Storage** — blobs out of Mongo; S3 + CDN for exports; signed URLs.
-7. **Vector scale** — Qdrant collections per knowledge category (already); add collection-per-org partitioning when volume demands.
-8. **Bottleneck guard** — generation concurrency cap per org (plan limit) and global queue; prevents the NVIDIA-style worker exhaustion seen in production.
-
----
-
-## 19. Microservice Migration Strategy (future)
-
-**Do not microservice now.** The monolith is small, cohesive, and fast to change; splitting early adds distributed-transaction and deployment costs without benefit.
-
-When triggered (team > ~8, independent deploy cadence, dedicated infra budget):
-
-1. **Strangler fig**: keep `api/v1` as the gateway; extract in order of isolation strength:
-   - `billing` (already gateway-agnostic: `billing/router.py` + service) → first candidate.
-   - `export` (stateless, queue-driven) → second.
-   - `knowledge` + `rag` ingestion (worker-heavy) → third.
-   - `notifications` (fan-out) → fourth.
-   - Core generation stays in the monolith longest (it's the heart and benefits from in-process state).
-2. **Contracts**: v2 API + event bus become the inter-service contract (events already carry `org_id`). Use async-first integration (queue + events), not REST-to-REST, for latency isolation.
-3. **Shared kernel**: keep a small package (`proposalcraft-common`) for tenant context, permissions, usage metering — the anti-corruption layer.
-4. **Data**: per-service collections with owner-only writes (billing owns `subscriptions`+`usage_events`; core owns entities; analytics owns cached aggregates). Cross-service reads via events, not shared collections.
-
----
-
-## 20. Enterprise SaaS Roadmap
-
-### Phase 0 — Stabilize (1–2 sprints) *[partially done this session]*
-- Session persistence fix (refresh tokens) — **done**
-- Permission fallback for stale role lists — **done**
-- Frontend real data (Dashboard), remove dead links — **done**
-- Redis-backed LLM cache; rate-limit store; queue generation off `BackgroundTasks`
-
-### Phase 1 — Project-centric core (2–3 sprints)
-- v2 API: projects aggregate, proposal CRUD under projects, idempotent generation
-- Proposal lifecycle state machine + approvals collection
-- Version snapshots + diff
-- Activity feed (unified `activity_events`) + in-app notifications
-- Frontend: Project Hub + Proposal Studio (editor, comments)
-
-### Phase 2 — Knowledge Hub (2–3 sprints)
-- `knowledge/` types + CRUD; Workspace manager UI
-- Knowledge pipeline: upload → clean → classify → chunk → embed → Qdrant (reuses `rag/` primitives)
-- Domain engine registry (`engines/domains/*`) + industry classifier agent
-- RAG retrieval surfaces org knowledge automatically (rag_agent)
-
-### Phase 3 — Monetization & scale (2–3 sprints)
-- Usage metering (`usage_events`) → credits + AI token limits per plan
-- Razorpay adapter + invoices; Stripe stays
-- RBAC → ABAC policies; plan-limit enforcement on generation/export/ingest
-- Share links + client portal + e-sign adapter; exports to S3
-
-### Phase 4 — Enterprise integrations (per-quarter)
-- Notifications: email (SendGrid), Slack, Teams
-- Integrations: Google Drive, SharePoint, HubSpot, Salesforce, Jira, Confluence
-- Webhook framework + outbound events
-
-### Phase 5 — Intelligence layer
-- Analytics v2: win rate, revenue, avg generation time, industry distribution, AI usage, quality score, productivity, pipeline
-- Proposal quality scoring model (calibrate `quality_agent` on outcomes)
-- A/B template experiments; negotiation assistant
-
-### KPIs to gate each phase
-- P95 generation completion < 2 min; queue depth visibility
-- Zero silent LLM failures (every downgrade logged)
-- Zero cross-tenant data leaks (contract tests)
-- Billing accuracy = usage ledger reconciliation 100%
-- Frontend: no route 404s; every module renders server data
-
----
-
-## Appendix A — Concrete "do now" list (highest ROI, lowest risk)
-
-1. `infrastructure/cache/llm_redis.py` — replace in-memory `llm/cache.py` store (saves real cost immediately).
-2. `middleware/rate_limit.py` → Redis token bucket (correctness under multiple workers).
-3. `tasks/` + `infrastructure/queue/` — move `run_and_finalize` from `BackgroundTasks` to a durable job (survives restarts).
-4. `events/bus.py` + `activity_events` — unify audit/activity logging.
-5. `api/v2/` with project-centric endpoints — new UI builds on v2, v1 untouched.
-6. `knowledge/pipeline.py` — first asset type: uploaded PDF → chunk → embed → Qdrant (uses existing `rag/loader.py`, `chunker.py`, `vectorstore.py`).
-7. `infrastructure/di/container.py` — mechanical DI refactor of existing services.
-8. `lifecycle/machine.py` — state machine over the existing `ProposalStatus` enum (no data migration: keep statuses, add `lifecycle.history`).
-9. `analytics/usage.py` — emit `usage_events` from `_call_provider` (one line in `llm/client.py`).
-10. Frontend: realtime via SSE for generation status (replaces 3s polling), Studio editor (TipTap) as a new route — old pages untouched.
-
----
-
-*This document is a living artifact. Revisit after each phase; sections 5–9 change first, 15–19 last.*
+*Architecture v1.0 — ProposalCraft AI*
