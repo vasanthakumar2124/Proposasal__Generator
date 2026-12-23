@@ -1,18 +1,37 @@
+import re
 from datetime import datetime
 from urllib.parse import urlparse
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+_HAS_LETTER_RE = re.compile(r"[A-Za-z]")
+
 
 class RegisterRequest(BaseModel):
-    name: str = Field(..., min_length=1, max_length=100)
+    name: str = Field(..., min_length=2, max_length=100)
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
     company_name: str = Field(..., min_length=1, max_length=200)
 
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not _HAS_LETTER_RE.search(cleaned):
+            raise ValueError("Name must contain letters")
+        return cleaned
+
+    @field_validator("company_name")
+    @classmethod
+    def validate_company_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not _HAS_LETTER_RE.search(cleaned):
+            raise ValueError("Company name must contain letters")
+        return cleaned
+
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=1)
 
 
 class RefreshTokenRequest(BaseModel):
@@ -75,5 +94,5 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    token: str
+    token: str = Field(..., min_length=1)
     password: str = Field(..., min_length=8, max_length=128)

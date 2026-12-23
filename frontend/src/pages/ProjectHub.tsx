@@ -282,7 +282,7 @@ export default function ProjectHub() {
                 </div>
               </CardHeader>
               <CardContent>
-                <form onSubmit={handleGenerate} className="space-y-4">
+                <form noValidate onSubmit={handleGenerate} className="space-y-4">
                   <div className="space-y-2">
                     <label className="text-sm font-medium">Project Description *</label>
                     <textarea

@@ -34,8 +34,14 @@ const FILTERS = [
   { value: 'project.created', label: 'Projects' },
 ]
 
+function parseUtcTimestamp(iso: string): number {
+  const s = (iso || '').trim()
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)
+  return new Date(hasTz ? s : `${s}Z`).getTime()
+}
+
 function timeAgo(iso: string): string {
-  const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
+  const seconds = Math.max(0, Math.floor((Date.now() - parseUtcTimestamp(iso)) / 1000))
   if (seconds < 60) return 'just now'
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes}m ago`

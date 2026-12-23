@@ -238,7 +238,7 @@ export default function KnowledgeBase() {
             </div>
           ) : (
             <div className="divide-y">
-              {(collections?.data ?? []).map((c: CollectionInfo) => (
+              {(Array.isArray(collections?.data) ? collections.data : []).map((c: CollectionInfo) => (
                 <div key={c.name} className="flex items-center justify-between p-4">
                   <div className="flex items-center gap-3">
                     <FileText className="h-4 w-4 text-muted-foreground" />
@@ -249,7 +249,7 @@ export default function KnowledgeBase() {
                   </div>
                 </div>
               ))}
-              {(collections?.data ?? []).length === 0 && (
+              {(Array.isArray(collections?.data) ? collections.data : []).length === 0 && (
                 <p className="p-4 text-sm text-muted-foreground">No collections yet — upload your first document.</p>
               )}
             </div>
