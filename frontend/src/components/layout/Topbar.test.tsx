@@ -11,6 +11,7 @@ vi.mock('../../api/activity', () => ({
 }))
 
 vi.mock('../../store/hooks', () => ({
+  useAppDispatch: () => vi.fn(),
   useAppSelector: () => ({ user: { name: 'Test User' } }),
 }))
 

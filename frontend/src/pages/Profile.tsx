@@ -10,7 +10,8 @@ import { Input } from '../components/ui/Input'
 import { Badge } from '../components/ui/Badge'
 import { useToast } from '../hooks/useToast'
 import { Toast } from '../components/ui/Toast'
-import { User as UserIcon, Mail, Building2, ShieldCheck, CalendarDays, Save, Loader2 } from 'lucide-react'
+import { User as UserIcon, Mail, Building2, ShieldCheck, CalendarDays, Save, Loader2, LogOut } from 'lucide-react'
+import { logout } from '../store/slices/authSlice'
 
 const ROLE_BADGES: Record<string, string> = {
   admin: 'border-purple-500/25 bg-purple-500/15 text-purple-700 dark:text-purple-300',
@@ -114,18 +115,32 @@ export default function Profile() {
         </CardContent>
       </Card>
 
-      <div className="flex items-center justify-end gap-2">
-        <Button variant="outline" onClick={() => navigate('/settings')}>
-          Organization settings
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            dispatch(logout())
+            navigate('/login')
+          }}
+          className="border-destructive/35 text-destructive hover:bg-destructive/10 hover:text-destructive"
+        >
+          <LogOut className="mr-2 h-4 w-4" />
+          Sign out
         </Button>
-        <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
-          {saveMutation.isPending ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="mr-2 h-4 w-4" />
-          )}
-          Save profile
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => navigate('/settings')}>
+            Organization settings
+          </Button>
+          <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
+            {saveMutation.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="mr-2 h-4 w-4" />
+            )}
+            Save profile
+          </Button>
+        </div>
       </div>
     </div>
   )

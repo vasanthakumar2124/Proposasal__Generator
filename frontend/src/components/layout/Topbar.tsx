@@ -17,11 +17,13 @@ import {
   ChevronRight,
   Command,
   Sparkles,
+  LogOut,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { useTheme } from '../../providers/ThemeProvider'
-import { useAppSelector } from '../../store/hooks'
+import { useAppDispatch, useAppSelector } from '../../store/hooks'
+import { logout } from '../../store/slices/authSlice'
 import { activityApi } from '../../api/activity'
 import { CommandPalette } from './CommandPalette'
 
@@ -48,6 +50,7 @@ function timeAgo(iso: string): string {
 
 export function Topbar() {
   const { theme, setTheme } = useTheme()
+  const dispatch = useAppDispatch()
   const { user } = useAppSelector((state) => state.auth)
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -206,16 +209,32 @@ export function Topbar() {
           </div>
 
           {user && (
-            <button
-              type="button"
-              onClick={() => navigate('/settings?tab=profile')}
-              className="flex items-center gap-2.5 rounded-xl border border-border/70 bg-card/60 py-1 pl-1.5 pr-2.5 transition-colors hover:border-[#C8792C]/40 hover:bg-card"
-            >
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#C8792C] to-[#5B4632] text-xs font-bold text-[#F4D9A0]">
-                {user.name.charAt(0).toUpperCase()}
-              </div>
-              <span className="hidden text-sm font-medium md:block">{user.name}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => navigate('/settings?tab=profile')}
+                className="flex items-center gap-2.5 rounded-xl border border-border/70 bg-card/60 py-1 pl-1.5 pr-2.5 transition-colors hover:border-[#C8792C]/40 hover:bg-card"
+              >
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#C8792C] to-[#5B4632] text-xs font-bold text-[#F4D9A0]">
+                  {user.name.charAt(0).toUpperCase()}
+                </div>
+                <span className="hidden text-sm font-medium md:block">{user.name}</span>
+              </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => {
+                  dispatch(logout())
+                  navigate('/login')
+                }}
+                title="Sign out"
+                aria-label="Sign out"
+                className="h-9 w-9 rounded-xl border border-transparent text-muted-foreground hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+              >
+                <LogOut className="h-4 w-4" />
+              </Button>
+            </>
           )}
         </div>
       </header>
