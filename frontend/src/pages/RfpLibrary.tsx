@@ -24,7 +24,8 @@ function coverageLabel(pct: number): { label: string; variant: 'success' | 'warn
 }
 
 function nextDeadline(rfp: RfpDocument): string | null {
-  const dated = rfp.extraction.deadlines
+  const deadlines = rfp.extraction?.deadlines ?? []
+  const dated = deadlines
     .filter((d) => d.date)
     .sort((a, b) => new Date(a.date as string).getTime() - new Date(b.date as string).getTime())
   return dated.length > 0 ? (dated[0].date as string) : null
@@ -61,8 +62,8 @@ export default function RfpLibrary() {
     return (
       e.rfp.filename.toLowerCase().includes(q) ||
       e.projectName.toLowerCase().includes(q) ||
-      (e.rfp.extraction.title || '').toLowerCase().includes(q) ||
-      (e.rfp.extraction.client_name || '').toLowerCase().includes(q)
+      (e.rfp.extraction?.title || '').toLowerCase().includes(q) ||
+      (e.rfp.extraction?.client_name || '').toLowerCase().includes(q)
     )
   })
 
@@ -107,7 +108,7 @@ export default function RfpLibrary() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map(({ rfp, projectId, projectName, projectStatus }) => {
-            const deadlines = rfp.extraction.deadlines.length
+            const deadlines = rfp.extraction?.deadlines?.length ?? 0
             const requirements = rfp.compliance_matrix?.summary?.total ?? 0
             const coverage = rfp.compliance_matrix?.summary?.coverage_pct ?? 0
             const deadline = nextDeadline(rfp)
@@ -121,7 +122,7 @@ export default function RfpLibrary() {
                   <div className="flex items-start justify-between gap-2">
                     <CardTitle className="text-base flex items-center gap-2">
                       <FileText className="h-4 w-4 text-primary shrink-0" />
-                      <span className="truncate">{rfp.extraction.title || rfp.filename}</span>
+                      <span className="truncate">{rfp.extraction?.title || rfp.filename}</span>
                     </CardTitle>
                   </div>
                   <CardDescription className="line-clamp-1">{rfp.filename}</CardDescription>
@@ -131,7 +132,7 @@ export default function RfpLibrary() {
                     <Badge variant={projectStatus === 'active' ? 'success' : 'secondary'}>
                       <FolderOpen className="mr-1 h-3 w-3" /> {projectName}
                     </Badge>
-                    {rfp.extraction.client_name && (
+                    {rfp.extraction?.client_name && (
                       <span className="text-muted-foreground">{rfp.extraction.client_name}</span>
                     )}
                   </div>

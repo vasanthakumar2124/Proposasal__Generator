@@ -9,10 +9,18 @@ import { Input } from '../components/ui/Input'
 import { AuthShell } from '../components/auth/AuthShell'
 
 const registerSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Name must be at least 2 characters')
+    .refine((v) => /[A-Za-z]/.test(v), 'Name must contain letters'),
   email: z.string().email('Invalid email address'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
-  company_name: z.string().min(1, 'Company name is required'),
+  company_name: z
+    .string()
+    .trim()
+    .min(1, 'Company name is required')
+    .refine((v) => /[A-Za-z]/.test(v), 'Company name must contain letters'),
 })
 
 type RegisterFormData = z.infer<typeof registerSchema>
@@ -39,7 +47,7 @@ export default function Register() {
       title="Create your account"
       description="Start generating winning proposals with Proposiq"
     >
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
         {error && (
           <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}

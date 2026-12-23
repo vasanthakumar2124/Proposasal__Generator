@@ -176,7 +176,7 @@ export default function CompanyProfilePage() {
             <Button variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
           )}
         </div>
-        <form onSubmit={form.handleSubmit((d) => saveMutation.mutate(d))} className="space-y-6">
+        <form noValidate onSubmit={form.handleSubmit((d) => saveMutation.mutate(d))} className="space-y-6">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Building2 className="h-5 w-5" />Company Basics</CardTitle>

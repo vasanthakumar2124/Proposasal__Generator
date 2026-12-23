@@ -25,7 +25,10 @@ export function createApiClient(baseURL: string) {
     async (error: AxiosError<ApiError>) => {
       const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
 
-      if (error.response?.status === 401 && !originalRequest._retry) {
+      const requestUrl = originalRequest?.url || ''
+      const isAuthEndpoint = /\/auth\/(?:login|register|refresh)\b/.test(requestUrl)
+
+      if (error.response?.status === 401 && !isAuthEndpoint && !originalRequest._retry) {
         originalRequest._retry = true
         const refreshToken = localStorage.getItem('refresh_token')
 
@@ -41,11 +44,15 @@ export function createApiClient(baseURL: string) {
           } catch {
             localStorage.removeItem('access_token')
             localStorage.removeItem('refresh_token')
-            window.location.href = '/login'
+            if (window.location.pathname !== '/login') {
+              window.location.href = '/login'
+            }
           }
         } else {
           localStorage.removeItem('access_token')
-          window.location.href = '/login'
+          if (window.location.pathname !== '/login') {
+            window.location.href = '/login'
+          }
         }
       }
 

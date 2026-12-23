@@ -37,8 +37,14 @@ const EVENT_ICONS: Record<string, typeof UserPlus> = {
   'proposal.failed': XCircle,
 }
 
+function parseUtcTimestamp(iso: string): number {
+  const s = (iso || '').trim()
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)
+  return new Date(hasTz ? s : `${s}Z`).getTime()
+}
+
 function timeAgo(iso: string): string {
-  const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
+  const seconds = Math.max(0, Math.floor((Date.now() - parseUtcTimestamp(iso)) / 1000))
   if (seconds < 60) return 'just now'
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes}m ago`
@@ -86,6 +92,7 @@ export function Topbar() {
 
   const items = data?.data?.items || []
 
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
   const runSearch = (e: React.FormEvent) => {
     e.preventDefault()
     const q = search.trim()
@@ -113,7 +120,7 @@ export function Topbar() {
             title="Open Command Bar (Ctrl+K)"
             className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-lg border border-border/80 bg-background/70 px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-[#C8792C]/50 hover:text-foreground"
           >
-            <Command className="h-3 w-3 text-[#C8792C]" />
+            {isMac ? <Command className="h-3 w-3 text-[#C8792C]" /> : <span className="text-[10px] font-semibold text-[#C8792C]">Ctrl+</span>}
             <span>K</span>
           </button>
         </form>

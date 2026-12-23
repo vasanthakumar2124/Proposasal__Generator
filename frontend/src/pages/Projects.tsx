@@ -188,7 +188,7 @@ function ProjectForm({ onSubmit, loading }: { onSubmit: (d: ProjectCreateRequest
   })
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-4">
+    <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-4">
       <div className="space-y-2">
         <label className="text-sm font-medium">Project Name *</label>
         <Input placeholder="e.g. Healthcare CRM" {...register('name')} />

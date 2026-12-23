@@ -15,11 +15,23 @@ import { z } from 'zod'
 import type { ClientCreateRequest } from '../types/client'
 
 const clientSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
+  name: z.string().trim().min(1, 'Name is required'),
   industry: z.string().optional(),
   contact_name: z.string().optional(),
-  contact_email: z.string().optional(),
-  contact_phone: z.string().optional(),
+  contact_email: z
+    .string()
+    .trim()
+    .refine((v) => !v || z.string().email().safeParse(v).success, 'Invalid email address')
+    .optional(),
+  contact_phone: z
+    .string()
+    .trim()
+    .refine((v) => {
+      if (!v) return true
+      const digits = v.replace(/\D/g, '')
+      return /^[+\d\s().-]+$/.test(v) && digits.length >= 7 && digits.length <= 15
+    }, 'Invalid phone number')
+    .optional(),
 })
 
 export default function Clients() {
@@ -140,7 +152,7 @@ function ClientForm({ onSubmit, loading }: { onSubmit: (d: ClientCreateRequest) 
   })
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-4">
+    <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-4">
       <div className="space-y-2">
         <label className="text-sm font-medium">Company Name *</label>
         <Input placeholder="Acme Corp" {...register('name')} />
@@ -158,11 +170,13 @@ function ClientForm({ onSubmit, loading }: { onSubmit: (d: ClientCreateRequest) 
         <div className="space-y-2">
           <label className="text-sm font-medium">Contact Email</label>
           <Input placeholder="john@acme.com" {...register('contact_email')} />
+          {errors.contact_email && <p className="text-xs text-destructive">{errors.contact_email.message}</p>}
         </div>
       </div>
       <div className="space-y-2">
         <label className="text-sm font-medium">Phone</label>
         <Input placeholder="+1 555-0123" {...register('contact_phone')} />
+        {errors.contact_phone && <p className="text-xs text-destructive">{errors.contact_phone.message}</p>}
       </div>
       <Button type="submit" className="w-full" disabled={loading}>
         {loading ? 'Adding...' : 'Add Client'}
