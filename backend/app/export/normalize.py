@@ -148,30 +148,125 @@ def _sanitize_export_data(value: Any) -> Any:
     return value
 
 
-def _resolve_logo_path(path: str) -> Path:
-    p = Path(path)
-    if p.is_absolute():
-        return p
-    return Path(__file__).resolve().parent.parent.parent / p
+_MAX_LOGO_BYTES = 2 * 1024 * 1024  # 2 MB
+_ALLOWED_LOGO_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif"})
+_ALLOWED_DATA_URI_RE = re.compile(r"^data:image/(?:png|jpeg|jpg|webp|gif|svg\+xml);base64,", re.I)
+
+
+def _allowed_logo_roots() -> tuple[Path, ...]:
+    base = Path(__file__).resolve().parent.parent.parent
+    roots = [
+        (base / "uploads").resolve(),
+        (base / "app" / "assets").resolve(),
+    ]
+    try:
+        from app.config.settings import settings
+
+        upload_dir = Path(settings.UPLOAD_DIR)
+        resolved_upload = (upload_dir if upload_dir.is_absolute() else (base / upload_dir)).resolve()
+        if resolved_upload not in roots:
+            roots.append(resolved_upload)
+    except Exception:
+        pass
+    return tuple(roots)
+
+
+def _resolve_logo_path(path: str) -> Path | None:
+    """Resolve a local logo path only if it stays strictly inside allowed asset/upload roots."""
+    if not path or "\x00" in path:
+        return None
+    base = Path(__file__).resolve().parent.parent.parent
+    raw = Path(path)
+    candidate = (raw if raw.is_absolute() else (base / raw)).resolve()
+    if candidate.suffix.lower() not in _ALLOWED_LOGO_EXTENSIONS:
+        return None
+    if not any(candidate.is_relative_to(root) for root in _allowed_logo_roots()):
+        return None
+    return candidate
+
+
+def _is_safe_public_url(url: str) -> bool:
+    """Reject non-HTTP(S) schemes and URLs resolving to private/loopback/metadata IPs."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        return False
+    hostname = parsed.hostname.strip().lower()
+    if hostname in ("localhost", "localhost.localdomain"):
+        return False
+    try:
+        addr_infos = socket.getaddrinfo(hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except socket.gaierror:
+        return False
+    if not addr_infos:
+        return False
+    for info in addr_infos:
+        ip_str = info[4][0]
+        try:
+            ip = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return False
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            return False
+    return True
 
 
 def _encode_logo(path_or_url: str) -> str:
-    """Encode a logo as a base64 data URI for embedding in HTML/PDF."""
+    """Encode a validated logo file or public image URL as a base64 data URI for HTML/PDF."""
     if not path_or_url:
         return ""
-    if path_or_url.startswith("data:"):
-        return path_or_url
+    value = str(path_or_url).strip()
+    if value.startswith("data:"):
+        return value if _ALLOWED_DATA_URI_RE.match(value) else ""
     try:
-        if path_or_url.startswith(("http://", "https://")):
+        if value.startswith(("http://", "https://")):
             import urllib.request
 
-            with urllib.request.urlopen(path_or_url, timeout=5) as resp:
-                data = resp.read()
-                mime = resp.headers.get_content_type() or "image/png"
+            if not _is_safe_public_url(value):
+                logger.warning("Blocked unsafe logo URL '%s'", value)
+                return ""
+
+            class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, *_args, **_kwargs):
+                    return None
+
+            opener = urllib.request.build_opener(_NoRedirectHandler)
+            with opener.open(value, timeout=5) as resp:
+                mime = (resp.headers.get_content_type() or "").lower()
+                if not mime.startswith("image/"):
+                    logger.warning("Rejected non-image logo MIME '%s' from '%s'", mime, value)
+                    return ""
+                data = resp.read(_MAX_LOGO_BYTES + 1)
+                if len(data) > _MAX_LOGO_BYTES:
+                    logger.warning("Rejected oversized logo from '%s'", value)
+                    return ""
         else:
-            p = _resolve_logo_path(path_or_url)
+            p = _resolve_logo_path(value)
+            if p is None or not p.is_file():
+                logger.warning("Blocked disallowed or missing logo path '%s'", value)
+                return ""
+            if p.stat().st_size > _MAX_LOGO_BYTES:
+                logger.warning("Rejected oversized local logo '%s'", value)
+                return ""
             data = p.read_bytes()
-            mime = "image/svg+xml" if p.suffix.lower() == ".svg" else "image/png"
+            ext = p.suffix.lower()
+            mime = {
+                ".svg": "image/svg+xml",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".webp": "image/webp",
+                ".gif": "image/gif",
+            }.get(ext, "image/png")
         encoded = base64.b64encode(data).decode("ascii")
         return f"data:{mime};base64,{encoded}"
     except Exception as e:

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import DOMPurify from 'dompurify'
 import { useQueryClient } from '@tanstack/react-query'
 import { useProposal } from '../hooks/useProposals'
 import { useExportProposal } from '../hooks/useExportProposal'
@@ -78,7 +79,8 @@ const SECTION_LABELS: Record<string, string> = {
 
 function SVGInline({ svg }: { svg: string }) {
   if (!svg) return null
-  return <div className="my-4 flex justify-center" dangerouslySetInnerHTML={{ __html: svg }} />
+  const cleanSvg = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } })
+  return <div className="my-4 flex justify-center" dangerouslySetInnerHTML={{ __html: cleanSvg }} />
 }
 
 export default function ProposalDetail() {

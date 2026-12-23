@@ -1,5 +1,6 @@
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field
+from urllib.parse import urlparse
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 class RegisterRequest(BaseModel):
@@ -49,6 +50,19 @@ class AuthResponse(BaseModel):
 class UserUpdateRequest(BaseModel):
     name: str = Field(None, min_length=1, max_length=100)
     avatar_url: str = Field(None, max_length=500)
+
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_avatar_url(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return value
+        cleaned = value.strip()
+        if cleaned.startswith("/") and not cleaned.startswith("//"):
+            return cleaned
+        parsed = urlparse(cleaned)
+        if parsed.scheme.lower() in ("http", "https") and parsed.netloc:
+            return cleaned
+        raise ValueError("avatar_url must be a valid http(s) URL or relative path")
 
 
 class ChangePasswordRequest(BaseModel):

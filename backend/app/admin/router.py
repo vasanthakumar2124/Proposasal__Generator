@@ -1,5 +1,6 @@
 import logging
 
+from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.infrastructure.database.mongodb import get_database
@@ -36,7 +37,10 @@ async def list_users(
     user: User = Depends(require_admin),
 ):
     db = await get_database()
-    cursor = db.users.find({}).sort("created_at", -1).limit(100)
+    org_id = str(user.organization_id or "").strip()
+    if not org_id:
+        return {"users": []}
+    cursor = db.users.find({"organization_id": org_id}).sort("created_at", -1).limit(100)
     users = []
     async for u in cursor:
         u["_id"] = str(u["_id"])
@@ -51,7 +55,11 @@ async def list_organizations(
     user: User = Depends(require_admin),
 ):
     db = await get_database()
-    cursor = db.organizations.find({}).sort("created_at", -1).limit(100)
+    org_id = str(user.organization_id or "").strip()
+    if not org_id:
+        return {"organizations": []}
+    org_filter: dict = {"_id": ObjectId(org_id)} if ObjectId.is_valid(org_id) else {"_id": org_id}
+    cursor = db.organizations.find(org_filter).limit(1)
     orgs = []
     async for o in cursor:
         o["_id"] = str(o["_id"])
