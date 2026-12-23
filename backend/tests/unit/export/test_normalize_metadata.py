@@ -37,7 +37,10 @@ class TestNormalizeMetadata:
         result = normalize_proposal(raw)
         assert result["metadata"]["company_logo"] == ""
 
-    def test_company_logo_uses_explicit_value(self, tmp_path):
+    def test_company_logo_uses_explicit_value(self, tmp_path, monkeypatch):
+        from app.config.settings import settings
+
+        monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
         logo_file = tmp_path / "custom.png"
         logo_file.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
         raw = {"title": "Bus Website", "company_logo": str(logo_file)}
