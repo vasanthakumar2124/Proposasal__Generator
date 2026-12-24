@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.domain.exceptions import AuthorizationError, EntityNotFoundError
 from app.schemas.client import ClientCreateRequest, ClientUpdateRequest, ClientResponse
 from app.schemas.common import PaginatedResponse, MessageResponse
 from app.services.client_service import ClientService
@@ -40,8 +41,8 @@ async def get_client(
         client = await svc.get_client(client_id)
         ensure_tenant_access(client, ctx)
         return ClientResponse(**client.model_dump(by_alias=True))
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except (EntityNotFoundError, AuthorizationError, HTTPException):
+        raise HTTPException(status_code=404, detail="Client not found")
 
 
 @router.put("/{client_id}", response_model=ClientResponse)
@@ -56,8 +57,8 @@ async def update_client(
         client = await svc.update_client(client_id, body.model_dump(exclude_unset=True))
         ensure_tenant_access(client, ctx)
         return ClientResponse(**client.model_dump(by_alias=True))
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except (EntityNotFoundError, AuthorizationError, HTTPException):
+        raise HTTPException(status_code=404, detail="Client not found")
 
 
 @router.delete("/{client_id}", response_model=MessageResponse)
@@ -70,6 +71,6 @@ async def delete_client(
         client = await svc.get_client(client_id)
         ensure_tenant_access(client, ctx)
         await svc.delete_client(client_id)
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except (EntityNotFoundError, AuthorizationError, HTTPException):
+        raise HTTPException(status_code=404, detail="Client not found")
     return MessageResponse(message="Client deleted")
