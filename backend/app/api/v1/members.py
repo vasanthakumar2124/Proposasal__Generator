@@ -65,15 +65,12 @@ async def update_member_role(
     if not role:
         raise HTTPException(status_code=400, detail="Role is required")
 
-    try:
-        member = await svc.update_member_role(
-            org_id=ctx.organization_id,
-            user_id=user_id,
-            new_role=role,
-            updated_by=ctx.user.id,
-        )
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    member = await svc.update_member_role(
+        org_id=ctx.organization_id,
+        user_id=user_id,
+        new_role=role,
+        updated_by=ctx.user.id,
+    )
 
     return MemberResponse(
         id=member.id, name=member.name, email=member.email,
@@ -88,13 +85,10 @@ async def remove_member(
     ctx: TenantContext = Depends(get_tenant_context("member:delete")),
     svc: MemberService = Depends(get_service(MemberService)),
 ):
-    try:
-        await svc.remove_member(
-            org_id=ctx.organization_id,
-            user_id=user_id,
-            removed_by=ctx.user.id,
-        )
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    await svc.remove_member(
+        org_id=ctx.organization_id,
+        user_id=user_id,
+        removed_by=ctx.user.id,
+    )
 
     return MessageResponse(message="Member removed")

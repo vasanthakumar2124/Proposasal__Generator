@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
+import secrets
 from typing import Optional
-from uuid import uuid4
 
 from app.config.constants import UserRole, DEFAULT_PERMISSIONS
 from app.config.settings import settings
@@ -193,7 +193,7 @@ class AuthService:
         user = await self.user_repo.get_by_email(email)
         if not user:
             return None
-        token = uuid4().hex + uuid4().hex
+        token = secrets.token_urlsafe(32)
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.PASSWORD_RESET_TOKEN_EXPIRE_MINUTES)
         await token_store.store(user.id, token, "password_reset", expires_at)
         await create_audit_log(
@@ -231,7 +231,7 @@ class AuthService:
         user = await self.user_repo.get_by_id(user_id)
         if not user or user.email_verified:
             return None
-        token = uuid4().hex + uuid4().hex
+        token = secrets.token_urlsafe(32)
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.EMAIL_VERIFICATION_TOKEN_EXPIRE_MINUTES)
         await token_store.store(user.id, token, "email_verification", expires_at)
         return token

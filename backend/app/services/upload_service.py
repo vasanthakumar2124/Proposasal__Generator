@@ -29,6 +29,19 @@ def _validate(upload: UploadFile) -> str:
     return ext
 
 
+def _validate_magic_bytes(header: bytes, ext: str) -> bool:
+    """Verify uploaded file content matches the declared extension."""
+    if not header:
+        return False
+    if ext == ".pdf":
+        return header.lstrip()[:5] == b"%PDF-"
+    if ext == ".docx":
+        return header[:4] in (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
+    if ext in (".txt", ".md"):
+        return b"\x00" not in header
+    return False
+
+
 class UploadService:
     async def save(self, upload: UploadFile, org_id: str) -> tuple[Path, str]:
         ext = _validate(upload)
@@ -37,8 +50,18 @@ class UploadService:
         dest = org_dir / f"{uuid.uuid4().hex}{ext}"
 
         size = 0
+        header_checked = False
         with dest.open("wb") as out:
             while chunk := await upload.read(1024 * 1024):
+                if not header_checked:
+                    header_checked = True
+                    if not _validate_magic_bytes(chunk[:4096], ext):
+                        out.close()
+                        dest.unlink(missing_ok=True)
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"File content does not match declared '{ext}' format",
+                        )
                 size += len(chunk)
                 if size > settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024:
                     out.close()
@@ -48,6 +71,9 @@ class UploadService:
                         detail=f"File exceeds maximum size of {settings.MAX_UPLOAD_SIZE_MB} MB",
                     )
                 out.write(chunk)
+        if not header_checked:
+            dest.unlink(missing_ok=True)
+            raise HTTPException(status_code=422, detail="Uploaded file is empty")
         return dest, ext
 
 

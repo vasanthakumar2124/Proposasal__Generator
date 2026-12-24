@@ -43,7 +43,7 @@ async def ingest_file(
         raise
     except Exception as e:
         logger.error("File ingest failed: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="File ingestion failed")
 
 
 @router.get("/collections", response_model=List[CollectionInfo])
@@ -55,7 +55,7 @@ async def list_collections(
         return qdrant_service.get_collections(org_id=org_id)
     except Exception as e:
         logger.error("Failed to list collections: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to list collections")
 
 
 @router.post("/search", response_model=List[SearchResult])
@@ -74,7 +74,7 @@ async def search_documents(
         )
     except Exception as e:
         logger.error("Search failed: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Search failed")
 
 
 @router.post("/ingest", response_model=dict)
@@ -88,7 +88,7 @@ async def ingest_document(
         return {"ingested": len(point_ids), "point_ids": point_ids}
     except Exception as e:
         logger.error("Ingest failed: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Document ingestion failed")
 
 
 @router.post("/seed", response_model=dict)
@@ -101,7 +101,7 @@ async def seed_knowledge(
         return {"status": "ok", "message": "Default knowledge seeded"}
     except Exception as e:
         logger.error("Seed failed: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to seed knowledge")
 
 
 @router.delete("/documents/{collection_name}/{point_id}")
@@ -116,4 +116,4 @@ async def delete_document(
         return {"deleted": True}
     except Exception as e:
         logger.error("Delete failed: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to delete document")
